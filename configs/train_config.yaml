@@ -1,0 +1,98 @@
+# Training Configuration for OphthalmoGuard AI
+# =============================================
+
+# Model Architecture
+model:
+  backbone: "efficientnet_b4"
+  pretrained: true
+  num_classes:
+    dr: 5          # Diabetic Retinopathy: 0-4 severity
+    glaucoma: 2    # Binary: Normal/Glaucoma
+    cataract: 4    # Grades: None, Mild, Moderate, Severe
+  dropout: 0.3
+  use_attention_pooling: true
+
+# Data Configuration
+data:
+  train_path: "data/processed/train"
+  val_path: "data/processed/val"
+  test_path: "data/processed/test"
+  image_size: 512
+  crop_size: 448
+  batch_size: 16
+  num_workers: 4
+  pin_memory: true
+
+# Preprocessing
+preprocessing:
+  apply_clahe: true
+  clahe_clip_limit: 2.0
+  clahe_tile_grid_size: [8, 8]
+  normalize:
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+
+# Augmentation
+augmentation:
+  horizontal_flip: 0.5
+  vertical_flip: 0.5
+  rotate_limit: 180
+  shift_limit: 0.1
+  scale_limit: 0.15
+  brightness_limit: 0.2
+  contrast_limit: 0.2
+  gaussian_noise: 0.3
+  coarse_dropout:
+    max_holes: 8
+    max_height: 32
+    max_width: 32
+    probability: 0.3
+
+# Training
+training:
+  max_epochs: 50
+  learning_rate: 1.0e-4
+  weight_decay: 1.0e-5
+  scheduler: "cosine"
+  warmup_epochs: 5
+  gradient_clip_val: 1.0
+  accumulate_grad_batches: 2
+  precision: 16  # Mixed precision
+
+# Loss Configuration
+loss:
+  dr:
+    type: "focal"
+    gamma: 2.0
+    weight: 0.5
+  glaucoma:
+    type: "bce"
+    weight: 0.3
+  cataract:
+    type: "cross_entropy"
+    weight: 0.2
+
+# Early Stopping
+early_stopping:
+  monitor: "val_loss"
+  patience: 10
+  mode: "min"
+
+# Checkpointing
+checkpoint:
+  save_top_k: 3
+  monitor: "val_auc_dr"
+  mode: "max"
+  save_last: true
+
+# Logging
+logging:
+  project: "ophthalmoguard-ai"
+  log_every_n_steps: 50
+  save_dir: "models/checkpoints"
+
+# Hardware
+hardware:
+  accelerator: "auto"
+  devices: 1
+  strategy: "auto"
