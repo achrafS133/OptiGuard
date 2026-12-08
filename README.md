@@ -1,102 +1,170 @@
-# OphthalmoGuard AI
+# OptiGuard AI
 
-> 🔬 **Early Detection of Eye Diseases through AI-Powered Fundus Analysis**
+**Multi-task fundus screening for diabetic retinopathy, glaucoma risk, and cataract severity** — with Grad-CAM explainability and a production-oriented FastAPI service.
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg)](https://pytorch.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-009688.svg)](https://fastapi.tiangolo.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
 
-## 🎯 Mission
+> **Clinical disclaimer:** This software is for research and decision-support prototyping only. It is not a medical device and must not be used as the sole basis for diagnosis or treatment.
 
-Democratize early detection of preventable eye diseases through accessible, explainable AI — turning routine fundus photographs into actionable clinical insights.
+## Features
 
-## 🩺 Supported Conditions
+| Area | Details |
+|------|---------|
+| **Tasks** | DR (5-class APTOS-style), glaucoma (binary), cataract (4-grade) |
+| **Model** | EfficientNet-B4 backbone, multi-head outputs, optional attention pooling |
+| **Training** | PyTorch Lightning, mixed precision, focal/BCE losses, W&B hooks |
+| **Inference** | REST API with quality checks, safety flags, and Grad-CAM overlays |
+| **Ops** | Docker image, structured logging, example CI pipeline |
 
-| Disease | Description | Detection Method |
-|---------|-------------|------------------|
-| **Diabetic Retinopathy** | Damage to retinal blood vessels from diabetes | 5-class severity grading |
-| **Glaucoma** | Optic nerve damage from elevated eye pressure | Binary risk classification |
-| **Cataracts** | Clouding of the eye's natural lens | 4-grade severity assessment |
+## Quick start
 
-## 🚀 Quick Start
+### Requirements
 
-### Prerequisites
+- Python 3.10 or 3.11
+- 16 GB RAM recommended; NVIDIA GPU optional but preferred for training
+- Fundus datasets placed under `data/` (see [Data preparation](#data-preparation))
 
-- Python 3.10+
-- CUDA-capable GPU (recommended)
-- 16GB RAM minimum
-
-### Installation
+### Install
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/ophthalmoguard-ai.git
-cd ophthalmoguard-ai
+git clone https://github.com/your-org/OptiGuard.git
+cd OptiGuard
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+# source .venv/bin/activate
 
-# Install dependencies
-pip install -e .
+pip install -e ".[dev]"
 ```
 
-### Run Training
+Copy environment defaults and adjust paths:
 
 ```bash
-# Train on APTOS dataset
+copy .env.example .env   # Windows
+# cp .env.example .env   # Unix
+```
+
+### Train
+
+```bash
+optiguard-train --config configs/train_config.yaml
+# or
 python -m src.models.train --config configs/train_config.yaml
 ```
 
-### Start API Server
+Checkpoints are written to `models/checkpoints/` (gitignored).
+
+### Run the API
 
 ```bash
-uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+optiguard-serve
+# or
+uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-## 📁 Project Structure
+Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for interactive OpenAPI docs, or [http://127.0.0.1:8000/demo](http://127.0.0.1:8000/demo) for the upload UI (research disclaimer shown).
+
+### Docker
+
+```bash
+docker compose -f deployment/docker/docker-compose.yml up --build
+```
+
+Set `MODEL_PATH` to your checkpoint inside the container (default: `/app/models/checkpoints/best.ckpt`).
+
+## Data preparation
+
+Licensed public data only (no clinical web scraping):
+
+```bash
+# 1) Fetch ODIR fundus images from Hugging Face (default)
+python scripts/fetch_public_data.py
+
+# Optional: also pull APTOS 2019 from Kaggle (requires ~/.kaggle/kaggle.json)
+python scripts/fetch_public_data.py --aptos
+
+# 2) QC, deduplication, patient-level splits, CLAHE preprocessing
+python scripts/prepare_data.py
+```
+
+Outputs:
+
+- `data/raw/combined_manifest.csv` — merged source manifest
+- `data/manifest.json` — provenance (sources, licenses)
+- `data/processed/{train,val,test}/` + `*_labels.csv` with `dr_grade`, `glaucoma`, `cataract`
+
+ODIR provides **binary presence** labels (not full DR 0–4 grading). For 5-class DR, add APTOS via `--aptos`.
+
+### Train, evaluate, serve
+
+```bash
+optiguard-train --config configs/train_config.yaml
+python scripts/evaluate.py --checkpoint models/checkpoints/best.ckpt
+set MODEL_PATH=models/checkpoints/best.ckpt
+optiguard-serve
+```
+
+Defaults in `configs/train_config.yaml` target **EfficientNet-B0 @ 320px, batch 8** for ~8 GB GPUs (e.g. RTX 2070 Super). Install CUDA wheels with `scripts/install_pytorch_cuda.ps1` (requires several GB free on the system drive).
+
+If CUDA wheels cannot be installed, use `configs/train_local_cpu.yaml` (shorter run, 256px).
+
+## Project layout
 
 ```
-ophthalmoguard-ai/
-├── configs/           # Training and deployment configurations
-├── data/              # Dataset storage (DVC tracked)
-├── docs/              # Documentation
-├── models/            # Model checkpoints
-├── notebooks/         # Jupyter notebooks for EDA
+OptiGuard/
+├── configs/              # Training YAML
+├── deployment/docker/    # Dockerfile & Compose
+├── docs/                 # Figures and supplementary docs
+├── notebooks/            # EDA and training notebooks
+├── scripts/              # Data ingest helpers
 ├── src/
-│   ├── data/          # Data loading and preprocessing
-│   ├── models/        # Model architectures and training
-│   ├── api/           # FastAPI backend
-│   └── utils/         # Utility functions
-├── tests/             # Unit and integration tests
-└── deployment/        # Docker and Kubernetes configs
+│   ├── api/              # FastAPI app & schemas
+│   ├── data/             # Datasets, augments, preprocessing
+│   ├── models/           # Architecture, train loop, explainability
+│   └── utils/            # Logging, privacy helpers
+└── tests/                # Unit tests (pytest)
 ```
 
-## 🧠 Model Architecture
+Internal Python symbols still use the `OphthalmoGuard*` prefix from the original codebase; the product name is **OptiGuard AI**.
 
-- **Backbone**: EfficientNet-B4 (pretrained on ImageNet)
-- **Multi-task heads**: Separate classification heads for each condition
-- **Explainability**: Grad-CAM attention visualization
+## Configuration
 
-## 📊 Performance Targets
+Primary training settings live in `configs/train_config.yaml` (backbone, batch size, losses, early stopping, checkpoint monitors).
 
-| Metric | Target | Status |
-|--------|--------|--------|
-| DR AUC-ROC | ≥ 0.92 | 🔄 In Progress |
-| DR Sensitivity | ≥ 95% | 🔄 In Progress |
-| Inference Time | < 2 sec | 🔄 In Progress |
+Environment variables for the API:
 
-## 🔒 Privacy & Compliance
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MODEL_PATH` | `models/checkpoints/best.ckpt` | Lightning / PyTorch checkpoint |
+| `LOG_LEVEL` | `INFO` | Logging verbosity |
+| `LOG_JSON` | `false` | JSON logs to `logs/optiguard.log` |
+| `CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 
-- HIPAA/GDPR compliant data handling
-- End-to-end encryption
-- Audit logging for all data access
-- De-identification of training data
+## Development
 
-## 📄 License
+```bash
+ruff check src tests
+black --check src tests
+pytest tests -q
+pre-commit run --all-files   # after pip install pre-commit && pre-commit install
+```
 
-MIT License - see [LICENSE](LICENSE) for details.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
 
----
+## Privacy & compliance notes
 
-*Built with ❤️ for preventing preventable blindness*
+Utilities in `src/utils/privacy.py` sketch de-identification and audit patterns. Deploying in regulated environments requires your own risk assessment, BAAs, and validation — this repo does not certify HIPAA/CE marking by itself.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).

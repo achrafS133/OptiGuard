@@ -89,6 +89,7 @@ class ExplainabilityEngine:
         model: nn.Module,
         target_layer: Optional[str] = None,
         device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        class_names: Optional[Dict[str, List[str]]] = None,
     ):
         """
         Initialize explainability engine.
@@ -100,6 +101,8 @@ class ExplainabilityEngine:
         """
         self.model = model.to(device).eval()
         self.device = device
+        if class_names:
+            self.CLASS_NAMES = class_names
         
         # Auto-detect target layer if not specified
         if target_layer is None:
@@ -190,10 +193,10 @@ class ExplainabilityEngine:
         outputs = self.model(image_tensor)
         task_output = outputs[task]
         
-        if task == "glaucoma":
-            probs = torch.sigmoid(task_output)
-            pred_class = (probs > 0.5).long().item()
-            confidence = probs[0, pred_class].item() if probs.dim() > 1 else probs.item()
+        if task == "glaucoma" and task_output.dim() > 1 and task_output.size(-1) == 1:
+            prob_pos = torch.sigmoid(task_output.view(-1))[0]
+            pred_class = int((prob_pos > 0.5).item())
+            confidence = float(prob_pos if pred_class == 1 else 1.0 - prob_pos)
         else:
             probs = F.softmax(task_output, dim=-1)
             pred_class = probs.argmax(dim=-1).item()

@@ -1,0 +1,62 @@
+# One-batch smoke test (fast_dev_run uses configs/train_config.yaml values)
+# Run: optiguard-train --config configs/train_smoke.yaml --debug
+
+tasks:
+  mode: auto
+  enabled: []
+
+model:
+  backbone: "efficientnet_b0"
+  pretrained: false
+  num_classes:
+    dr: 2
+    glaucoma: 2
+    cataract: 2
+  dropout: 0.2
+  use_attention_pooling: true
+
+data:
+  train_path: "data/processed/train"
+  val_path: "data/processed/val"
+  test_labels: "data/processed/test_labels.csv"
+  train_labels: "data/processed/train_labels.csv"
+  val_labels: "data/processed/val_labels.csv"
+  test_path: "data/processed/test"
+  image_size: 256
+  crop_size: 224
+  batch_size: 4
+  num_workers: 0
+  pin_memory: false
+
+training:
+  max_epochs: 1
+  learning_rate: 1.0e-4
+  weight_decay: 0.0
+  scheduler: "cosine"
+  warmup_epochs: 0
+  precision: 32
+
+loss:
+  dr:
+    type: "ce"
+    weight: 1.0
+  glaucoma:
+    type: "ce"
+    weight: 0.0
+  cataract:
+    type: "ce"
+    weight: 0.0
+
+checkpoint:
+  save_top_k: 0
+  save_last: false
+  monitor: "val/loss"
+  mode: "min"
+
+logging:
+  save_dir: "models/checkpoints"
+  use_wandb: false
+
+hardware:
+  accelerator: "auto"
+  devices: 1

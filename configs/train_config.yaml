@@ -1,29 +1,33 @@
-# Training Configuration for OphthalmoGuard AI
+# Training Configuration for OptiGuard AI (RTX 2070 Super ~8 GB)
 # =============================================
 
-# Model Architecture
+tasks:
+  mode: auto
+  enabled: []
+
 model:
-  backbone: "efficientnet_b4"
+  backbone: "efficientnet_b0"
   pretrained: true
   num_classes:
-    dr: 5          # Diabetic Retinopathy: 0-4 severity
-    glaucoma: 2    # Binary: Normal/Glaucoma
-    cataract: 4    # Grades: None, Mild, Moderate, Severe
+    dr: 2
+    glaucoma: 2
+    cataract: 2
   dropout: 0.3
   use_attention_pooling: true
 
-# Data Configuration
 data:
   train_path: "data/processed/train"
   val_path: "data/processed/val"
   test_path: "data/processed/test"
-  image_size: 512
-  crop_size: 448
-  batch_size: 16
-  num_workers: 4
+  train_labels: "data/processed/train_labels.csv"
+  val_labels: "data/processed/val_labels.csv"
+  test_labels: "data/processed/test_labels.csv"
+  image_size: 352
+  crop_size: 320
+  batch_size: 8
+  num_workers: 2
   pin_memory: true
 
-# Preprocessing
 preprocessing:
   apply_clahe: true
   clahe_clip_limit: 2.0
@@ -32,67 +36,68 @@ preprocessing:
     mean: [0.485, 0.456, 0.406]
     std: [0.229, 0.224, 0.225]
 
-# Augmentation
 augmentation:
   horizontal_flip: 0.5
   vertical_flip: 0.5
-  rotate_limit: 180
-  shift_limit: 0.1
-  scale_limit: 0.15
-  brightness_limit: 0.2
-  contrast_limit: 0.2
-  gaussian_noise: 0.3
+  rotate_limit: 90
+  shift_limit: 0.08
+  scale_limit: 0.1
+  brightness_limit: 0.15
+  contrast_limit: 0.15
+  gaussian_noise: 0.2
   coarse_dropout:
-    max_holes: 8
-    max_height: 32
-    max_width: 32
-    probability: 0.3
+    max_holes: 4
+    max_height: 24
+    max_width: 24
+    probability: 0.2
 
-# Training
 training:
-  max_epochs: 50
+  max_epochs: 30
   learning_rate: 1.0e-4
   weight_decay: 1.0e-5
   scheduler: "cosine"
-  warmup_epochs: 5
+  warmup_epochs: 3
   gradient_clip_val: 1.0
-  accumulate_grad_batches: 2
-  precision: 16  # Mixed precision
+  accumulate_grad_batches: 1
+  precision: "16-mixed"
 
-# Loss Configuration
 loss:
   dr:
     type: "focal"
     gamma: 2.0
-    weight: 0.5
+    weight: 0.4
   glaucoma:
-    type: "bce"
+    type: "ce"
     weight: 0.3
   cataract:
-    type: "cross_entropy"
-    weight: 0.2
+    type: "ce"
+    weight: 0.3
 
-# Early Stopping
 early_stopping:
-  monitor: "val_loss"
-  patience: 10
+  monitor: "val/loss"
+  patience: 8
   mode: "min"
 
-# Checkpointing
 checkpoint:
-  save_top_k: 3
-  monitor: "val_auc_dr"
+  save_top_k: 1
+  monitor: "val/auc_dr"
   mode: "max"
   save_last: true
+  filename: "best"
 
-# Logging
 logging:
-  project: "ophthalmoguard-ai"
-  log_every_n_steps: 50
+  project: "optiguard-ai"
+  use_wandb: false
+  log_every_n_steps: 25
   save_dir: "models/checkpoints"
 
-# Hardware
 hardware:
-  accelerator: "auto"
+  accelerator: "gpu"
   devices: 1
   strategy: "auto"
+
+inference:
+  image_size: 320
+  disclaimer: >
+    Research and decision-support prototype only — not a medical device.
+    Do not use as the sole basis for diagnosis, treatment, or surgery decisions.

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "odir_hf",
+      "dataset": "bumbledeep/odir",
+      "license_note": "ODIR-5K-derived fundus images via Hugging Face (bumbledeep/odir). Original challenge data: https://odir2019.grand-challenge.org/dataset/",
+      "images": 2000,
+      "fetched_at": "2026-11-16T17:31:32.731020+00:00"
+    }
+  ],
+  "notes": "OptiGuard uses licensed public datasets only. Do not commit raw images or checkpoints to git.",
+  "updated_at": "2026-11-16T17:31:32.731020+00:00"
+}

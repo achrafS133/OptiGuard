@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OptiGuard AI — Research Demo</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #141c2e;
+      --accent: #3dd6c6;
+      --text: #e8eef7;
+      --muted: #9fb0c5;
+      --warn: #f5b942;
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(circle at 20% 20%, #122036, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { margin: 0 0 0.5rem; font-size: 1.85rem; }
+  .disclaimer {
+    border-left: 4px solid var(--warn);
+    background: rgba(245, 185, 66, 0.12);
+    padding: 0.85rem 1rem;
+    margin: 1rem 0 1.5rem;
+    line-height: 1.45;
+    font-size: 0.95rem;
+  }
+    .card {
+      background: var(--card);
+      border: 1px solid #253252;
+      border-radius: 14px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    label { display: block; margin-bottom: 0.5rem; color: var(--muted); }
+    input[type="file"] { width: 100%; }
+    button {
+      background: var(--accent);
+      color: #04201c;
+      border: 0;
+      border-radius: 10px;
+      padding: 0.75rem 1.2rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 0.75rem;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    @media (min-width: 820px) { .grid { grid-template-columns: 1fr 1fr; } }
+    .metric { font-size: 0.92rem; margin: 0.35rem 0; }
+    .badge { display: inline-block; padding: 0.15rem 0.45rem; border-radius: 6px; background: #24314f; }
+    img { max-width: 100%; border-radius: 10px; border: 1px solid #2c3b5f; }
+    pre { white-space: pre-wrap; background: #0e1524; padding: 0.75rem; border-radius: 8px; font-size: 0.85rem; }
+    .error { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>OptiGuard AI</h1>
+    <p style="color: var(--muted); margin-top: 0;">Fundus screening demo — DR, glaucoma, cataract (research only)</p>
+
+    <div class="disclaimer" id="disclaimer">
+      Research and decision-support prototype only. Not a medical device.
+      Do not use as the sole basis for diagnosis, treatment, or surgery decisions.
+    </div>
+
+    <div class="card">
+      <label for="file">Upload a fundus image (public benchmark images only)</label>
+      <input id="file" type="file" accept="image/*" />
+      <label style="margin-top: 0.75rem;">
+        <input id="explain" type="checkbox" checked /> Include Grad-CAM explanation
+      </label>
+      <button id="analyze">Analyze</button>
+      <p id="status" class="metric"></p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Results</h3>
+        <div id="results" class="metric">No analysis yet.</div>
+      </div>
+      <div class="card">
+        <h3>Explanation</h3>
+        <img id="heatmap" alt="Grad-CAM heatmap" style="display:none;" />
+        <pre id="notes">—</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("file");
+    const analyzeBtn = document.getElementById("analyze");
+    const statusEl = document.getElementById("status");
+    const resultsEl = document.getElementById("results");
+    const heatmapEl = document.getElementById("heatmap");
+    const notesEl = document.getElementById("notes");
+    const explainEl = document.getElementById("explain");
+
+    fetch("/health")
+      .then((r) => r.json())
+      .then((h) => {
+        statusEl.textContent = `API ${h.status} · checkpoint=${h.checkpoint_loaded} · tasks=${(h.trained_tasks || []).join(", ")}`;
+      })
+      .catch(() => {
+        statusEl.textContent = "API unreachable";
+      });
+
+    analyzeBtn.addEventListener("click", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) {
+        statusEl.textContent = "Choose an image first.";
+        return;
+      }
+      analyzeBtn.disabled = true;
+      statusEl.textContent = "Running inference…";
+      resultsEl.textContent = "";
+      heatmapEl.style.display = "none";
+      notesEl.textContent = "—";
+
+      const form = new FormData();
+      form.append("file", file);
+      const url = `/predict?include_explanation=${explainEl.checked}`;
+
+      try {
+        const response = await fetch(url, { method: "POST", body: form });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Request failed");
+
+        if (data.disclaimer) {
+          document.getElementById("disclaimer").textContent = data.disclaimer;
+        }
+
+        const lines = [];
+        lines.push(`Quality score: ${(data.image_quality_score * 100).toFixed(1)}%`);
+        lines.push(`Recommended action: ${data.recommended_action}`);
+        for (const [task, pred] of Object.entries(data.predictions || {})) {
+          lines.push(`${task}: ${pred.class_name} (${(pred.confidence * 100).toFixed(1)}%)`);
+        }
+        if (data.safety_flags?.length) {
+          lines.push("Warnings: " + data.safety_flags.map((f) => f.message).join("; "));
+        }
+        resultsEl.innerHTML = lines.map((l) => `<div class="metric">${l}</div>`).join("");
+
+        if (data.explanation_image_url) {
+          heatmapEl.src = data.explanation_image_url + "?t=" + Date.now();
+          heatmapEl.style.display = "block";
+        }
+        notesEl.textContent = data.clinical_notes || "No clinical notes.";
+        statusEl.textContent = `Done · request ${data.request_id}`;
+      } catch (err) {
+        statusEl.innerHTML = `<span class="error">${err.message}</span>`;
+      } finally {
+        analyzeBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

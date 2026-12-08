@@ -42,11 +42,7 @@ class FundusPreprocessor:
         self.config = config or PreprocessingConfig()
         
         # Initialize CLAHE
-        if self.config.apply_clahe:
-            self.clahe = cv2.createCLAHE(
-                clipLimit=self.config.clahe_clip_limit,
-                tileGridSize=self.config.clahe_tile_grid_size
-            )
+        pass
     
     def process(
         self, 
@@ -167,11 +163,17 @@ class FundusPreprocessor:
         - Hemorrhages
         - Optic disc boundaries
         """
+        # Create CLAHE object locally (to avoid pickling issues)
+        clahe = cv2.createCLAHE(
+            clipLimit=self.config.clahe_clip_limit,
+            tileGridSize=self.config.clahe_tile_grid_size
+        )
+        
         # Convert to LAB color space
         lab = cv2.cvtColor(image, cv2.COLOR_RGB2LAB)
         
         # Apply CLAHE to L channel
-        lab[:, :, 0] = self.clahe.apply(lab[:, :, 0])
+        lab[:, :, 0] = clahe.apply(lab[:, :, 0])
         
         # Convert back to RGB
         enhanced = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)

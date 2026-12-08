@@ -83,7 +83,7 @@ class ColoredFormatter(logging.Formatter):
 def setup_logging(
     level: str = "INFO",
     log_dir: str = "logs",
-    log_file: str = "ophthalmoguard.log",
+    log_file: str = "optiguard.log",
     json_format: bool = False,
     console_output: bool = True,
     max_bytes: int = 10 * 1024 * 1024,  # 10MB

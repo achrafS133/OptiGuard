@@ -5,7 +5,7 @@ Pydantic Schemas for OphthalmoGuard API
 Request and response models for the prediction API.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Dict, List, Optional
 from enum import Enum
 from datetime import datetime
@@ -69,6 +69,16 @@ class TaskPrediction(BaseModel):
 
 class PredictionRequest(BaseModel):
     """Request body for prediction endpoint."""
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "include_explanation": True,
+                "tasks": ["all"],
+                "patient_id": "P12345",
+            }
+        }
+    )
+
     include_explanation: bool = Field(
         default=True,
         description="Generate Grad-CAM explanation"
@@ -79,21 +89,43 @@ class PredictionRequest(BaseModel):
     )
     patient_id: Optional[str] = Field(
         default=None,
-        description="Optional patient identifier for tracking"
+        description="Optional patient identifier for tracking",
     )
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "include_explanation": True,
-                "tasks": ["all"],
-                "patient_id": "P12345"
-            }
-        }
 
 
 class PredictionResponse(BaseModel):
     """Response from prediction endpoint."""
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "request_id": "req_abc123",
+                "timestamp": "2026-01-17T16:00:00Z",
+                "image_quality_score": 0.92,
+                "predictions": {
+                    "dr": {
+                        "task": "dr",
+                        "predicted_class": 2,
+                        "class_name": "Moderate NPDR",
+                        "confidence": 0.87,
+                        "probabilities": [0.05, 0.03, 0.87, 0.03, 0.02],
+                    }
+                },
+                "attention_regions": [
+                    {
+                        "id": 1,
+                        "name": "superior-temporal",
+                        "bounds": {"x": 200, "y": 100, "width": 80, "height": 60},
+                        "attention_score": 0.85,
+                        "area_percentage": 2.3,
+                    }
+                ],
+                "clinical_notes": "Moderate non-proliferative DR detected...",
+                "safety_flags": [],
+                "recommended_action": "specialist_referral_3_months",
+            }
+        }
+    )
+
     request_id: str = Field(..., description="Unique request identifier")
     timestamp: datetime = Field(default_factory=datetime.utcnow)
     
@@ -124,45 +156,32 @@ class PredictionResponse(BaseModel):
     )
     recommended_action: str = Field(
         default="routine_screening",
-        description="Recommended clinical action"
+        description="Recommended clinical action",
     )
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "request_id": "req_abc123",
-                "timestamp": "2026-01-17T16:00:00Z",
-                "image_quality_score": 0.92,
-                "predictions": {
-                    "dr": {
-                        "task": "dr",
-                        "predicted_class": 2,
-                        "class_name": "Moderate NPDR",
-                        "confidence": 0.87,
-                        "probabilities": [0.05, 0.03, 0.87, 0.03, 0.02]
-                    }
-                },
-                "attention_regions": [
-                    {
-                        "id": 1,
-                        "name": "superior-temporal",
-                        "bounds": {"x": 200, "y": 100, "width": 80, "height": 60},
-                        "attention_score": 0.85,
-                        "area_percentage": 2.3
-                    }
-                ],
-                "clinical_notes": "Moderate non-proliferative DR detected...",
-                "safety_flags": [],
-                "recommended_action": "specialist_referral_3_months"
-            }
-        }
+    trained_tasks: List[str] = Field(
+        default_factory=list,
+        description="Tasks that were actually trained in the loaded checkpoint",
+    )
+    checkpoint_loaded: bool = Field(
+        default=False,
+        description="Whether fine-tuned checkpoint weights were loaded",
+    )
+    disclaimer: str = Field(
+        default=(
+            "Research and decision-support prototype only — not a medical device. "
+            "Do not use as the sole basis for diagnosis or treatment."
+        ),
+        description="Non-clinical use disclaimer",
+    )
 
 
 class HealthCheckResponse(BaseModel):
     """Health check response."""
     status: str = Field(default="healthy")
     model_loaded: bool = Field(default=True)
-    version: str = Field(default="0.1.0")
+    checkpoint_loaded: bool = Field(default=False)
+    trained_tasks: List[str] = Field(default_factory=lambda: ["dr"])
+    version: str = Field(default="0.3.0")
     gpu_available: bool = Field(default=False)
 
 

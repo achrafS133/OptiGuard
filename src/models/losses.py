@@ -9,7 +9,7 @@ multi-task loss aggregation.
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 
 class FocalLoss(nn.Module):
@@ -207,6 +207,7 @@ class MultiTaskLoss(nn.Module):
         class_weights: Optional[Dict[str, torch.Tensor]] = None,
         learn_weights: bool = False,
         focal_gamma: float = 2.0,
+        active_tasks: Optional[List[str]] = None,
     ):
         """
         Args:
@@ -232,10 +233,20 @@ class MultiTaskLoss(nn.Module):
         
         self.class_weights = class_weights or {}
         self.focal_gamma = focal_gamma
-        
+        self.active_tasks = active_tasks or list(self.task_weights.keys())
+        self.active_tasks = [t for t in self.active_tasks if t in self.task_weights]
+        weight_total = sum(self.task_weights[t] for t in self.active_tasks)
+        if weight_total <= 0 and self.active_tasks:
+            even = 1.0 / len(self.active_tasks)
+            self.normalized_weights = {t: even for t in self.active_tasks}
+        else:
+            self.normalized_weights = {
+                t: self.task_weights[t] / weight_total for t in self.active_tasks
+            } if self.active_tasks else {}
+
         # Initialize loss functions
         self.loss_fns = nn.ModuleDict()
-        
+
         for task, loss_type in self.task_loss_types.items():
             if loss_type == "focal":
                 self.loss_fns[task] = FocalLoss(
@@ -275,9 +286,10 @@ class MultiTaskLoss(nn.Module):
             task_losses: Dict with individual task losses
         """
         task_losses = {}
-        total_loss = 0.0
-        
-        for task in self.task_weights.keys():
+        total_loss = torch.tensor(0.0, device=next(iter(outputs.values())).device)
+        active_count = 0
+
+        for task in self.active_tasks:
             if task not in outputs or task not in targets:
                 continue
             
@@ -299,10 +311,15 @@ class MultiTaskLoss(nn.Module):
                 precision = torch.exp(-self.log_vars[task])
                 weighted_loss = precision * loss + self.log_vars[task]
             else:
-                weighted_loss = self.task_weights[task] * loss
-            
+                weight = self.normalized_weights.get(task, 0.0)
+                weighted_loss = weight * loss
+
             total_loss = total_loss + weighted_loss
-        
+            active_count += 1
+
+        if active_count == 0:
+            raise ValueError("No active tasks contributed to the loss for this batch.")
+
         return total_loss, task_losses
 
 

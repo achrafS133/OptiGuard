@@ -27,6 +27,8 @@ from src.models.architecture import OphthalmoGuardModel
 from src.models.losses import MultiTaskLoss, FocalLoss
 from src.data.dataset import create_dataloaders, FundusDataset
 from src.data.augmentation import get_train_transforms, get_val_transforms
+from src.data.task_labels import resolve_active_tasks, normalize_task_weights
+from src.utils.paths import resolve_from_root
 
 # Metrics
 from torchmetrics import AUROC, Accuracy, F1Score, Recall, Precision
@@ -46,7 +48,13 @@ class OphthalmoGuardLightning(pl.LightningModule):
         
         self.save_hyperparameters(config)
         self.config = config
-        
+        data_config = config.get("data", {})
+        train_labels_path = resolve_from_root(
+            data_config.get("train_labels", "data/processed/train_labels.csv")
+        )
+        self.active_tasks = resolve_active_tasks(config, train_labels_path)
+        config["active_tasks"] = self.active_tasks
+
         # Model
         model_config = config.get("model", {})
         self.model = OphthalmoGuardModel(
@@ -63,18 +71,21 @@ class OphthalmoGuardLightning(pl.LightningModule):
         
         # Loss
         loss_config = config.get("loss", {})
+        raw_weights = {
+            "dr": loss_config.get("dr", {}).get("weight", 0.5),
+            "glaucoma": loss_config.get("glaucoma", {}).get("weight", 0.3),
+            "cataract": loss_config.get("cataract", {}).get("weight", 0.2),
+        }
+        task_weights = normalize_task_weights(raw_weights, self.active_tasks)
         self.criterion = MultiTaskLoss(
-            task_weights={
-                "dr": loss_config.get("dr", {}).get("weight", 0.5),
-                "glaucoma": loss_config.get("glaucoma", {}).get("weight", 0.3),
-                "cataract": loss_config.get("cataract", {}).get("weight", 0.2),
-            },
+            task_weights=task_weights,
             task_loss_types={
                 "dr": loss_config.get("dr", {}).get("type", "focal"),
                 "glaucoma": loss_config.get("glaucoma", {}).get("type", "bce"),
                 "cataract": loss_config.get("cataract", {}).get("type", "cross_entropy"),
             },
             focal_gamma=loss_config.get("dr", {}).get("gamma", 2.0),
+            active_tasks=self.active_tasks,
         )
         
         # Metrics for each task
@@ -84,22 +95,31 @@ class OphthalmoGuardLightning(pl.LightningModule):
         self.best_val_auc = 0.0
     
     def _setup_metrics(self):
-        """Initialize metrics for all tasks."""
+        """Initialize metrics for active tasks."""
         num_classes = self.config.get("model", {}).get("num_classes", {})
-        
-        # DR metrics (5-class)
-        self.train_auc_dr = MulticlassAUROC(num_classes=num_classes.get("dr", 5))
-        self.val_auc_dr = MulticlassAUROC(num_classes=num_classes.get("dr", 5))
-        self.val_acc_dr = Accuracy(task="multiclass", num_classes=num_classes.get("dr", 5))
-        
-        # Glaucoma metrics (binary)
-        self.train_auc_glaucoma = AUROC(task="binary")
-        self.val_auc_glaucoma = AUROC(task="binary")
-        self.val_recall_glaucoma = Recall(task="binary")  # Sensitivity
-        
-        # Cataract metrics (4-class)
-        self.train_auc_cataract = MulticlassAUROC(num_classes=num_classes.get("cataract", 4))
-        self.val_auc_cataract = MulticlassAUROC(num_classes=num_classes.get("cataract", 4))
+
+        self.train_auc_dr = None
+        self.val_auc_dr = None
+        self.val_acc_dr = None
+        self.train_auc_glaucoma = None
+        self.val_auc_glaucoma = None
+        self.val_recall_glaucoma = None
+        self.train_auc_cataract = None
+        self.val_auc_cataract = None
+
+        if "dr" in self.active_tasks:
+            self.train_auc_dr = MulticlassAUROC(num_classes=num_classes.get("dr", 5))
+            self.val_auc_dr = MulticlassAUROC(num_classes=num_classes.get("dr", 5))
+            self.val_acc_dr = Accuracy(task="multiclass", num_classes=num_classes.get("dr", 5))
+
+        if "glaucoma" in self.active_tasks:
+            self.train_auc_glaucoma = AUROC(task="binary")
+            self.val_auc_glaucoma = AUROC(task="binary")
+            self.val_recall_glaucoma = Recall(task="binary")
+
+        if "cataract" in self.active_tasks:
+            self.train_auc_cataract = MulticlassAUROC(num_classes=num_classes.get("cataract", 4))
+            self.val_auc_cataract = MulticlassAUROC(num_classes=num_classes.get("cataract", 4))
     
     def forward(self, x):
         return self.model(x)
@@ -144,76 +164,80 @@ class OphthalmoGuardLightning(pl.LightningModule):
     
     def _update_train_metrics(self, outputs, labels):
         """Update training metrics."""
-        # DR
-        if "dr" in outputs and "dr" in labels:
+        if "dr" in labels and self.train_auc_dr is not None:
             probs = torch.softmax(outputs["dr"], dim=-1)
             self.train_auc_dr.update(probs, labels["dr"])
-        
-        # Glaucoma
-        if "glaucoma" in outputs and "glaucoma" in labels:
-            probs = torch.sigmoid(outputs["glaucoma"][:, 1] if outputs["glaucoma"].dim() > 1 else outputs["glaucoma"])
+
+        if "glaucoma" in labels and self.train_auc_glaucoma is not None:
+            glaucoma_logits = outputs["glaucoma"]
+            if glaucoma_logits.dim() > 1 and glaucoma_logits.size(-1) == 1:
+                probs = torch.sigmoid(glaucoma_logits.view(-1))
+            else:
+                probs = torch.softmax(glaucoma_logits, dim=-1)[:, 1]
             self.train_auc_glaucoma.update(probs, labels["glaucoma"])
-        
-        # Cataract
-        if "cataract" in outputs and "cataract" in labels:
+
+        if "cataract" in labels and self.train_auc_cataract is not None:
             probs = torch.softmax(outputs["cataract"], dim=-1)
             self.train_auc_cataract.update(probs, labels["cataract"])
     
     def _update_val_metrics(self, outputs, labels):
         """Update validation metrics."""
-        # DR
-        if "dr" in outputs and "dr" in labels:
+        if "dr" in labels and self.val_auc_dr is not None:
             probs = torch.softmax(outputs["dr"], dim=-1)
             preds = outputs["dr"].argmax(dim=-1)
             self.val_auc_dr.update(probs, labels["dr"])
             self.val_acc_dr.update(preds, labels["dr"])
-        
-        # Glaucoma
-        if "glaucoma" in outputs and "glaucoma" in labels:
-            probs = torch.sigmoid(outputs["glaucoma"][:, 1] if outputs["glaucoma"].dim() > 1 else outputs["glaucoma"])
+
+        if "glaucoma" in labels and self.val_auc_glaucoma is not None:
+            glaucoma_logits = outputs["glaucoma"]
+            if glaucoma_logits.dim() > 1 and glaucoma_logits.size(-1) == 1:
+                probs = torch.sigmoid(glaucoma_logits.view(-1))
+            else:
+                probs = torch.softmax(glaucoma_logits, dim=-1)[:, 1]
             self.val_auc_glaucoma.update(probs, labels["glaucoma"])
             self.val_recall_glaucoma.update(probs, labels["glaucoma"])
-        
-        # Cataract
-        if "cataract" in outputs and "cataract" in labels:
+
+        if "cataract" in labels and self.val_auc_cataract is not None:
             probs = torch.softmax(outputs["cataract"], dim=-1)
             self.val_auc_cataract.update(probs, labels["cataract"])
     
     def on_train_epoch_end(self):
         """Log training metrics at epoch end."""
-        self.log("train/auc_dr", self.train_auc_dr.compute(), sync_dist=True)
-        self.log("train/auc_glaucoma", self.train_auc_glaucoma.compute(), sync_dist=True)
-        self.log("train/auc_cataract", self.train_auc_cataract.compute(), sync_dist=True)
-        
-        # Reset metrics
-        self.train_auc_dr.reset()
-        self.train_auc_glaucoma.reset()
-        self.train_auc_cataract.reset()
+        if self.train_auc_dr is not None:
+            self.log("train/auc_dr", self.train_auc_dr.compute(), sync_dist=True)
+            self.train_auc_dr.reset()
+        if self.train_auc_glaucoma is not None:
+            self.log("train/auc_glaucoma", self.train_auc_glaucoma.compute(), sync_dist=True)
+            self.train_auc_glaucoma.reset()
+        if self.train_auc_cataract is not None:
+            self.log("train/auc_cataract", self.train_auc_cataract.compute(), sync_dist=True)
+            self.train_auc_cataract.reset()
     
     def on_validation_epoch_end(self):
         """Log validation metrics at epoch end."""
-        auc_dr = self.val_auc_dr.compute()
-        auc_glaucoma = self.val_auc_glaucoma.compute()
-        auc_cataract = self.val_auc_cataract.compute()
-        acc_dr = self.val_acc_dr.compute()
-        recall_glaucoma = self.val_recall_glaucoma.compute()
-        
-        self.log("val/auc_dr", auc_dr, prog_bar=True, sync_dist=True)
-        self.log("val/auc_glaucoma", auc_glaucoma, sync_dist=True)
-        self.log("val/auc_cataract", auc_cataract, sync_dist=True)
-        self.log("val/acc_dr", acc_dr, sync_dist=True)
-        self.log("val/sensitivity_glaucoma", recall_glaucoma, sync_dist=True)
-        
-        # Track best
-        if auc_dr > self.best_val_auc:
-            self.best_val_auc = auc_dr
-        
-        # Reset metrics
-        self.val_auc_dr.reset()
-        self.val_auc_glaucoma.reset()
-        self.val_auc_cataract.reset()
-        self.val_acc_dr.reset()
-        self.val_recall_glaucoma.reset()
+        if self.val_auc_dr is not None:
+            auc_dr = self.val_auc_dr.compute()
+            acc_dr = self.val_acc_dr.compute()
+            self.log("val/auc_dr", auc_dr, prog_bar=True, sync_dist=True)
+            self.log("val/acc_dr", acc_dr, sync_dist=True)
+            if auc_dr > self.best_val_auc:
+                self.best_val_auc = auc_dr
+            self.val_auc_dr.reset()
+            self.val_acc_dr.reset()
+
+        if self.val_auc_glaucoma is not None:
+            self.log("val/auc_glaucoma", self.val_auc_glaucoma.compute(), sync_dist=True)
+            self.log(
+                "val/sensitivity_glaucoma",
+                self.val_recall_glaucoma.compute(),
+                sync_dist=True,
+            )
+            self.val_auc_glaucoma.reset()
+            self.val_recall_glaucoma.reset()
+
+        if self.val_auc_cataract is not None:
+            self.log("val/auc_cataract", self.val_auc_cataract.compute(), sync_dist=True)
+            self.val_auc_cataract.reset()
     
     def configure_optimizers(self):
         """Configure optimizer and learning rate scheduler."""
@@ -284,6 +308,90 @@ def load_config(config_path: str) -> Dict[str, Any]:
     return config
 
 
+def resolve_trainer_precision(training_config: Dict[str, Any]) -> int | str:
+    """Apply config precision on CUDA; fall back to FP32 when CUDA is unavailable."""
+    configured = training_config.get("precision", "16-mixed")
+    if not torch.cuda.is_available():
+        return 32
+    if configured in (16, "16", "16-mixed"):
+        return "16-mixed"
+    if configured in ("bf16", "bf16-mixed", "bf16-true"):
+        return "bf16-mixed"
+    if configured in (32, "32", "32-true"):
+        return 32
+    return str(configured)
+
+
+def resolve_trainer_hardware(hardware_config: Dict[str, Any]) -> tuple[str, int]:
+    """Map config accelerator settings to Lightning accelerator + device count."""
+    requested = str(hardware_config.get("accelerator", "auto")).lower()
+    devices = int(hardware_config.get("devices", 1))
+
+    if torch.cuda.is_available():
+        if requested in {"auto", "gpu", "cuda"}:
+            return "gpu", devices
+        return requested, devices
+
+    if requested in {"gpu", "cuda"}:
+        print("WARNING: GPU requested in config but CUDA is not available — using CPU.")
+    return "cpu", 1
+
+
+def log_training_device(
+    hardware_config: Dict[str, Any],
+    data_config: Dict[str, Any],
+    precision: int | str,
+) -> None:
+    """Print resolved device and loader settings."""
+    accelerator, devices = resolve_trainer_hardware(hardware_config)
+    if torch.cuda.is_available():
+        device_name = torch.cuda.get_device_name(0)
+        vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+        print(f"CUDA: {device_name} ({vram_gb:.1f} GB VRAM)")
+    else:
+        print("CUDA: not available — training on CPU")
+
+    pin_memory = bool(data_config.get("pin_memory", False)) and torch.cuda.is_available()
+    print(
+        "Training setup: "
+        f"accelerator={accelerator}, devices={devices}, precision={precision}, "
+        f"batch_size={data_config.get('batch_size')}, crop_size={data_config.get('crop_size')}, "
+        f"num_workers={data_config.get('num_workers')}, pin_memory={pin_memory}"
+    )
+
+
+def warn_if_cpu_only_pytorch() -> None:
+    """Print install instructions when a CPU-only torch build is detected."""
+    if torch.cuda.is_available():
+        return
+    version = torch.__version__.lower()
+    if "+cpu" in version or torch.version.cuda is None:
+        print(
+            "\n*** CUDA unavailable: CPU-only PyTorch is installed. ***\n"
+            "Install CUDA builds for your RTX 2070 Super (Python 3.11, CUDA 12.4 wheel):\n"
+            "  pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124\n"
+            "Then verify:\n"
+            '  python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"\n'
+        )
+
+
+def should_use_wandb(logging_config: Dict[str, Any], debug: bool) -> bool:
+    """Enable W&B only when explicitly configured and non-interactive."""
+    if debug:
+        return False
+    if os.getenv("WANDB_MODE", "").lower() in {"disabled", "offline"}:
+        return False
+    if not logging_config.get("use_wandb", False):
+        return False
+    if not os.getenv("WANDB_API_KEY"):
+        print(
+            "W&B disabled: set logging.use_wandb: true in config and export WANDB_API_KEY, "
+            "or run with WANDB_MODE=offline."
+        )
+        return False
+    return True
+
+
 def main():
     """Main training entry point."""
     parser = argparse.ArgumentParser(description="Train OphthalmoGuard AI")
@@ -305,41 +413,61 @@ def main():
         help="Enable debug mode (fast dev run)",
     )
     args = parser.parse_args()
+
+    warn_if_cpu_only_pytorch()
     
     # Load configuration
     config = load_config(args.config)
-    
-    # Initialize W&B
-    logging_config = config.get("logging", {})
-    wandb_logger = WandbLogger(
-        project=logging_config.get("project", "ophthalmoguard-ai"),
-        name=f"train_{Path(args.config).stem}",
-        config=config,
+    data_config = config.get("data", {})
+    train_labels = resolve_from_root(
+        data_config.get("train_labels", "data/processed/train_labels.csv")
     )
+    active_tasks = resolve_active_tasks(config, train_labels)
+    print(f"Active training tasks: {active_tasks}")
+
+    # Initialize W&B (optional)
+    logging_config = config.get("logging", {})
+    use_wandb = should_use_wandb(logging_config, args.debug)
+    wandb_logger = None
+    if use_wandb:
+        wandb_logger = WandbLogger(
+            project=logging_config.get("project", "optiguard-ai"),
+            name=f"train_{Path(args.config).stem}",
+            config=config,
+        )
     
     # Create model
     model = OphthalmoGuardLightning(config)
     
     # Create dataloaders
     data_config = config.get("data", {})
+    training_config = config.get("training", {})
     train_loader, val_loader = create_dataloaders(
         train_dir=data_config.get("train_path", "data/processed/train"),
         val_dir=data_config.get("val_path", "data/processed/val"),
         train_labels=data_config.get("train_labels", "data/processed/train_labels.csv"),
         val_labels=data_config.get("val_labels", "data/processed/val_labels.csv"),
-        batch_size=data_config.get("batch_size", 16),
-        num_workers=data_config.get("num_workers", 4),
-        image_size=data_config.get("crop_size", 448),
+        batch_size=data_config.get("batch_size", 4),
+        num_workers=data_config.get("num_workers", 0),
+        image_size=data_config.get("crop_size", 224),
+        preprocess_image_size=data_config.get("image_size", 256),
+        crop_size=data_config.get("crop_size", 224),
+        pin_memory=data_config.get("pin_memory", True),
         use_weighted_sampler=True,
         augmentation_config=config.get("augmentation", {}),
+        active_tasks=active_tasks,
     )
-    
-    # Callbacks
+
+    hardware_config = config.get("hardware", {})
+    precision = resolve_trainer_precision(training_config)
+    accelerator, devices = resolve_trainer_hardware(hardware_config)
+    log_training_device(hardware_config, data_config, precision)
+
     checkpoint_config = config.get("checkpoint", {})
     callbacks = [
         ModelCheckpoint(
             dirpath=logging_config.get("save_dir", "models/checkpoints"),
-            filename="epoch{epoch:02d}-auc{val/auc_dr:.3f}",
+            filename=checkpoint_config.get("filename", "epoch{epoch:02d}-auc{val/auc_dr:.3f}"),
             monitor=checkpoint_config.get("monitor", "val/auc_dr"),
             mode=checkpoint_config.get("mode", "max"),
             save_top_k=checkpoint_config.get("save_top_k", 3),
@@ -350,26 +478,26 @@ def main():
             patience=config.get("early_stopping", {}).get("patience", 10),
             mode=config.get("early_stopping", {}).get("mode", "min"),
         ),
-        LearningRateMonitor(logging_interval="epoch"),
-        RichProgressBar(),
     ]
-    
-    # Trainer
-    training_config = config.get("training", {})
-    hardware_config = config.get("hardware", {})
-    
+    if wandb_logger is not None:
+        callbacks.append(LearningRateMonitor(logging_interval="epoch"))
+    if not args.debug:
+        callbacks.append(RichProgressBar())
+
     trainer = pl.Trainer(
         max_epochs=training_config.get("max_epochs", 50),
-        accelerator=hardware_config.get("accelerator", "auto"),
-        devices=hardware_config.get("devices", 1),
-        precision=training_config.get("precision", 16),
+        accelerator=accelerator,
+        devices=devices,
+        strategy=hardware_config.get("strategy", "auto"),
+        precision=precision,
         accumulate_grad_batches=training_config.get("accumulate_grad_batches", 1),
         gradient_clip_val=training_config.get("gradient_clip_val", 1.0),
         callbacks=callbacks,
-        logger=wandb_logger,
+        logger=wandb_logger if wandb_logger is not None else False,
         log_every_n_steps=logging_config.get("log_every_n_steps", 50),
         fast_dev_run=args.debug,
         deterministic=True,
+        enable_progress_bar=not args.debug,
     )
     
     # Train
@@ -383,7 +511,8 @@ def main():
     # Log best results
     print(f"\nBest Validation AUC (DR): {model.best_val_auc:.4f}")
     
-    wandb.finish()
+    if use_wandb:
+        wandb.finish()
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from PIL import Image
 
 from src.data.preprocessing import FundusPreprocessor, PreprocessingConfig
 from src.data.augmentation import get_train_transforms, get_val_transforms
+from src.data.task_labels import detect_labeled_tasks
 
 
 class FundusDataset(Dataset):
@@ -46,6 +47,8 @@ class FundusDataset(Dataset):
         preprocessor: Optional[FundusPreprocessor] = None,
         task: str = "multi",  # "dr", "glaucoma", "cataract", or "multi"
         return_path: bool = False,
+        active_tasks: Optional[List[str]] = None,
+        max_load_side: Optional[int] = None,
     ):
         """
         Args:
@@ -61,20 +64,25 @@ class FundusDataset(Dataset):
         self.preprocessor = preprocessor or FundusPreprocessor()
         self.task = task
         self.return_path = return_path
-        
+        self.max_load_side = max_load_side
+
         # Load labels
         if labels_file:
-            self.labels_df = pd.read_csv(labels_file)
+            labels_path = Path(labels_file)
+            self.labels_df = pd.read_csv(labels_path)
+            self.active_tasks = active_tasks or detect_labeled_tasks(labels_path)
             self.image_files = [
-                self.data_dir / f"{img_id}.png" 
+                self.data_dir / f"{img_id}.png"
                 for img_id in self.labels_df["image_id"]
             ]
         else:
-            # If no labels file, auto-discover images
-            self.image_files = list(self.data_dir.glob("*.png")) + \
-                               list(self.data_dir.glob("*.jpg")) + \
-                               list(self.data_dir.glob("*.jpeg"))
             self.labels_df = None
+            self.active_tasks = active_tasks or (["dr"] if task == "multi" else [task])
+            self.image_files = (
+                list(self.data_dir.glob("*.png"))
+                + list(self.data_dir.glob("*.jpg"))
+                + list(self.data_dir.glob("*.jpeg"))
+            )
         
         # Validate files exist
         self.image_files = [f for f in self.image_files if f.exists()]
@@ -96,20 +104,29 @@ class FundusDataset(Dataset):
             labels: Dictionary with task labels
         """
         image_path = self.image_files[idx]
-        
-        # Load and preprocess image
-        image = cv2.imread(str(image_path))
+
+        image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+        if image is None:
+            raise FileNotFoundError(f"Could not read image: {image_path}")
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        
-        # Apply preprocessing (CLAHE, etc.)
+
+        if self.max_load_side:
+            height, width = image.shape[:2]
+            longest = max(height, width)
+            if longest > self.max_load_side:
+                scale = self.max_load_side / longest
+                image = cv2.resize(
+                    image,
+                    (int(width * scale), int(height * scale)),
+                    interpolation=cv2.INTER_AREA,
+                )
+
         image = self.preprocessor.process(image)
-        
-        # Apply augmentations
+
         if self.transform:
             transformed = self.transform(image=image)
             image = transformed["image"]
-        
-        # Get labels
+
         labels = self._get_labels(idx)
         
         if self.return_path:
@@ -126,16 +143,16 @@ class FundusDataset(Dataset):
         row = self.labels_df.iloc[idx]
         
         labels = {}
-        
-        if self.task in ["dr", "multi"]:
+
+        if "dr" in self.active_tasks and self.task in ["dr", "multi"]:
             labels["dr"] = int(row.get("dr_grade", row.get("diagnosis", 0)))
-        
-        if self.task in ["glaucoma", "multi"]:
-            labels["glaucoma"] = int(row.get("glaucoma", 0))
-        
-        if self.task in ["cataract", "multi"]:
-            labels["cataract"] = int(row.get("cataract", 0))
-        
+
+        if "glaucoma" in self.active_tasks and self.task in ["glaucoma", "multi"]:
+            labels["glaucoma"] = int(row["glaucoma"])
+
+        if "cataract" in self.active_tasks and self.task in ["cataract", "multi"]:
+            labels["cataract"] = int(row["cataract"])
+
         return labels
     
     def get_class_weights(self, task: str = "dr") -> torch.Tensor:
@@ -204,11 +221,15 @@ def create_dataloaders(
     val_dir: Union[str, Path],
     train_labels: Union[str, Path],
     val_labels: Union[str, Path],
-    batch_size: int = 16,
-    num_workers: int = 4,
-    image_size: int = 448,
+    batch_size: int = 4,
+    num_workers: int = 0,
+    image_size: int = 224,
+    preprocess_image_size: Optional[int] = None,
+    crop_size: Optional[int] = None,
+    pin_memory: Optional[bool] = None,
     use_weighted_sampler: bool = True,
     augmentation_config: Optional[Dict] = None,
+    active_tasks: Optional[List[str]] = None,
 ) -> Tuple[DataLoader, DataLoader]:
     """
     Create training and validation dataloaders.
@@ -227,23 +248,38 @@ def create_dataloaders(
     Returns:
         Tuple of (train_loader, val_loader)
     """
-    # Create transforms
-    train_transform = get_train_transforms(image_size, augmentation_config)
-    val_transform = get_val_transforms(image_size)
-    
-    # Create datasets
+    target_size = crop_size or image_size
+    prep_size = preprocess_image_size or target_size
+    preprocessor = FundusPreprocessor(
+        PreprocessingConfig(
+            image_size=prep_size,
+            crop_size=target_size,
+        )
+    )
+    use_pin_memory = bool(pin_memory) if pin_memory is not None else torch.cuda.is_available()
+    enable_pin_memory = use_pin_memory and torch.cuda.is_available()
+
+    train_transform = get_train_transforms(target_size, augmentation_config)
+    val_transform = get_val_transforms(target_size)
+
     train_dataset = FundusDataset(
         data_dir=train_dir,
         labels_file=train_labels,
         transform=train_transform,
-        task="multi"
+        preprocessor=preprocessor,
+        task="multi",
+        active_tasks=active_tasks,
+        max_load_side=max(prep_size, target_size),
     )
-    
+
     val_dataset = FundusDataset(
         data_dir=val_dir,
         labels_file=val_labels,
         transform=val_transform,
-        task="multi"
+        preprocessor=preprocessor,
+        task="multi",
+        active_tasks=active_tasks,
+        max_load_side=max(prep_size, target_size),
     )
     
     # Create sampler for class imbalance
@@ -256,40 +292,43 @@ def create_dataloaders(
             replacement=True
         )
     
-    # Create dataloaders
+    loader_common = {
+        "batch_size": batch_size,
+        "num_workers": num_workers,
+        "pin_memory": enable_pin_memory,
+        "collate_fn": collate_multi_task,
+    }
+    if num_workers > 0:
+        loader_common["persistent_workers"] = False
+        loader_common["prefetch_factor"] = 2
+
     train_loader = DataLoader(
         train_dataset,
-        batch_size=batch_size,
         sampler=sampler,
         shuffle=(sampler is None),
-        num_workers=num_workers,
-        pin_memory=True,
-        drop_last=True
+        drop_last=True,
+        **loader_common,
     )
-    
+
     val_loader = DataLoader(
         val_dataset,
-        batch_size=batch_size,
         shuffle=False,
-        num_workers=num_workers,
-        pin_memory=True
+        **loader_common,
     )
-    
+
     return train_loader, val_loader
 
 
 def collate_multi_task(batch):
     """
     Custom collate function for multi-task learning.
-    
-    Handles dictionary labels by stacking them separately.
+
+    Handles dictionary labels by stacking only tasks present in the batch.
     """
-    images = torch.stack([item[0] for item in batch])
-    
+    images = torch.stack([item[0] for item in batch], dim=0).contiguous()
+    label_keys = batch[0][1].keys()
     labels = {
-        "dr": torch.tensor([item[1]["dr"] for item in batch]),
-        "glaucoma": torch.tensor([item[1]["glaucoma"] for item in batch]),
-        "cataract": torch.tensor([item[1]["cataract"] for item in batch]),
+        key: torch.tensor([item[1][key] for item in batch], dtype=torch.long)
+        for key in label_keys
     }
-    
     return images, labels

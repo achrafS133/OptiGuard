@@ -3,14 +3,14 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ophthalmoguard-ai"
-version = "0.1.0"
-description = "AI-powered early detection of eye diseases from fundus photography"
+name = "optiguard-ai"
+version = "0.3.0"
+description = "OptiGuard AI — multi-task fundus screening with explainable deep learning"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 authors = [
-    {name = "OphthalmoGuard Team"}
+    {name = "OptiGuard Team"}
 ]
 keywords = ["medical-imaging", "deep-learning", "ophthalmology", "diabetic-retinopathy", "glaucoma"]
 classifiers = [
@@ -29,39 +29,42 @@ dependencies = [
     "pytorch-lightning>=2.0.0",
     "timm>=0.9.0",
     "monai>=1.3.0",
-    
     # Data Processing
     "numpy>=1.24.0",
     "pandas>=2.0.0",
     "opencv-python>=4.8.0",
     "albumentations>=1.3.0",
     "pillow>=10.0.0",
-    
     # Experiment Tracking
     "wandb>=0.15.0",
-    
     # API
     "fastapi>=0.100.0",
     "uvicorn[standard]>=0.23.0",
     "python-multipart>=0.0.6",
     "pydantic>=2.0.0",
-    
     # Explainability
-    "pytorch-grad-cam>=1.4.0",
+    "grad-cam>=1.4.0",
     "captum>=0.6.0",
-    
     # Utilities
     "pyyaml>=6.0",
     "tqdm>=4.65.0",
+    "rich>=10.2.2",
     "scikit-learn>=1.3.0",
     "matplotlib>=3.7.0",
     "seaborn>=0.12.0",
+    "datasets>=2.14.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/your-org/OptiGuard"
+Documentation = "https://github.com/your-org/OptiGuard#readme"
+Issues = "https://github.com/your-org/OptiGuard/issues"
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
+    "httpx>=0.27.0",
     "black>=23.0.0",
     "ruff>=0.0.280",
     "mypy>=1.4.0",
@@ -69,6 +72,8 @@ dev = [
 ]
 
 [project.scripts]
+optiguard-train = "src.models.train:main"
+optiguard-serve = "src.api.main:run_server"
 ophthalmoguard-train = "src.models.train:main"
 ophthalmoguard-serve = "src.api.main:run_server"
 

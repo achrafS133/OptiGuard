@@ -1,8 +1,8 @@
 """
-OphthalmoGuard AI
-=================
+OptiGuard AI
+============
 
-AI-powered early detection of eye diseases from fundus photography.
+Multi-task fundus analysis for research and decision-support prototyping.
 
 Modules:
     - data: Dataset loading, preprocessing, and augmentation
@@ -11,5 +11,5 @@ Modules:
     - utils: Privacy, logging, and helper functions
 """
 
-__version__ = "0.1.0"
-__author__ = "OphthalmoGuard Team"
+__version__ = "0.3.0"
+__author__ = "OptiGuard Team"

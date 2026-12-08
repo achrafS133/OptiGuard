@@ -1,0 +1,69 @@
+# Shorter CPU-friendly run (use when CUDA wheel cannot be installed)
+# Full GPU training: configs/train_config.yaml after installing cu124 torch
+
+tasks:
+  mode: auto
+  enabled: []
+
+model:
+  backbone: "efficientnet_b0"
+  pretrained: true
+  num_classes:
+    dr: 2
+    glaucoma: 2
+    cataract: 2
+  dropout: 0.3
+  use_attention_pooling: true
+
+data:
+  train_path: "data/processed/train"
+  val_path: "data/processed/val"
+  test_path: "data/processed/test"
+  train_labels: "data/processed/train_labels.csv"
+  val_labels: "data/processed/val_labels.csv"
+  test_labels: "data/processed/test_labels.csv"
+  image_size: 288
+  crop_size: 256
+  batch_size: 4
+  num_workers: 0
+  pin_memory: false
+
+training:
+  max_epochs: 5
+  learning_rate: 1.0e-4
+  weight_decay: 1.0e-5
+  scheduler: "cosine"
+  warmup_epochs: 1
+  precision: 32
+
+loss:
+  dr:
+    type: "focal"
+    gamma: 2.0
+    weight: 0.4
+  glaucoma:
+    type: "ce"
+    weight: 0.3
+  cataract:
+    type: "ce"
+    weight: 0.3
+
+early_stopping:
+  monitor: "val/loss"
+  patience: 3
+  mode: "min"
+
+checkpoint:
+  save_top_k: 1
+  monitor: "val/auc_dr"
+  mode: "max"
+  save_last: true
+  filename: "best"
+
+logging:
+  save_dir: "models/checkpoints"
+  use_wandb: false
+
+hardware:
+  accelerator: "cpu"
+  devices: 1

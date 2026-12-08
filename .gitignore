@@ -50,6 +50,7 @@ coverage.xml
 
 # Jupyter Notebook
 .ipynb_checkpoints
+notebooks/lightning_logs/
 
 # pyenv
 .python-version
