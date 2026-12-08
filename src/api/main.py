@@ -103,9 +103,20 @@ def _trained_tasks_from_checkpoint(checkpoint: dict) -> List[str]:
         if hyper.get("active_tasks"):
             return list(hyper["active_tasks"])
         config = hyper.get("config") or {}
-        if config.get("active_tasks"):
+        if isinstance(config, dict) and config.get("active_tasks"):
             return list(config["active_tasks"])
-    return _parse_trained_tasks(os.getenv("OPTIGUARD_TRAINED_TASKS", "dr"))
+    state_dict = checkpoint.get("state_dict")
+    if isinstance(state_dict, dict):
+        from_heads = {
+            parts[2]
+            for key in state_dict
+            if key.startswith("model.heads.")
+            for parts in [key.split(".")]
+            if len(parts) > 2
+        }
+        if from_heads:
+            return sorted(from_heads)
+    return _parse_trained_tasks(os.getenv("OPTIGUARD_TRAINED_TASKS", "dr,glaucoma,cataract"))
 
 
 def _model_settings_from_checkpoint(checkpoint: dict) -> dict:

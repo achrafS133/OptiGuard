@@ -1,6 +1,6 @@
 # OptiGuard AI
 
-**Multi-task fundus screening for diabetic retinopathy, glaucoma risk, and cataract severity** — with Grad-CAM explainability and a production-oriented FastAPI service.
+**Multi-task fundus screening** for diabetic retinopathy (DR), glaucoma, and cataract — with Grad-CAM explainability, a FastAPI inference service, and a browser demo for research workflows.
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg)](https://pytorch.org/)
@@ -8,67 +8,131 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](.github/workflows/ci.yml)
 
-> **Clinical disclaimer:** This software is for research and decision-support prototyping only. It is not a medical device and must not be used as the sole basis for diagnosis or treatment.
+> **Clinical disclaimer:** Research and decision-support prototyping only. Not a medical device. Do not use as the sole basis for diagnosis, treatment, or referral.
 
-## Features
+---
 
-| Area | Details |
-|------|---------|
-| **Tasks** | DR (5-class APTOS-style), glaucoma (binary), cataract (4-grade) |
-| **Model** | EfficientNet-B4 backbone, multi-head outputs, optional attention pooling |
-| **Training** | PyTorch Lightning, mixed precision, focal/BCE losses, W&B hooks |
-| **Inference** | REST API with quality checks, safety flags, and Grad-CAM overlays |
-| **Ops** | Docker image, structured logging, example CI pipeline |
+## At a glance
+
+| | |
+|---|---|
+| **Repository** | [github.com/achrafS133/OptiGuard](https://github.com/achrafS133/OptiGuard) |
+| **Backbone** | EfficientNet-B0 @ 320×320 (timm), multi-head outputs |
+| **Tasks** | Binary DR (referable vs non-referable), binary glaucoma, binary cataract |
+| **Training** | PyTorch Lightning, AMP, focal/BCE losses; GPU on Kaggle (T4) or local CUDA |
+| **Serving** | REST API + upload UI at `/demo`, optional Grad-CAM overlays |
+| **Latest checkpoint** | `models/checkpoints/best.ckpt` (download from Kaggle output; not in git) |
+
+---
+
+## Results (held-out test)
+
+Evaluation on the local processed test split (`n = 284` images) using the Kaggle-trained checkpoint:
+
+| Task | Accuracy | ROC-AUC | Referable sensitivity |
+|------|----------|---------|------------------------|
+| DR | 84.5% | 0.77 | 33.3% |
+| Glaucoma | 93.7% | 0.76 | 0%* |
+| Cataract | 91.6% | **0.97** | 100% |
+
+\*Glaucoma at default argmax threshold predicted all negatives on this split — see [reports/evaluation.md](reports/evaluation.md) for confusion matrices and calibration notes.
+
+<p align="center">
+  <img src="docs/images/evaluation-test-results.png" alt="Bar chart of test accuracy, ROC-AUC, and referable sensitivity per task" width="720"/>
+</p>
+
+Full metrics: [reports/evaluation.md](reports/evaluation.md) · [reports/evaluation.json](reports/evaluation.json)
+
+---
+
+## Data pipeline
+
+Public fundus data only (ODIR-5K via Hugging Face / Kaggle prep scripts). Flow: fetch → QC & dedup → **patient-level** train/val/test splits → CLAHE preprocessing → per-split label CSVs (`dr_grade`, `glaucoma`, `cataract`).
+
+<p align="center">
+  <img src="docs/images/dataset-pipeline.png" alt="Dataset split sizes and positive label counts per task" width="720"/>
+</p>
+
+| Split | Images (local processed) | DR+ | Glaucoma+ | Cataract+ |
+|-------|--------------------------|-----|-----------|-----------|
+| Train | 1,325 | — | — | — |
+| Val | 284 | — | — | — |
+| Test | 284 | — | — | — |
+
+For the full Kaggle preparation run (larger filtered corpus), see [kaggle/README.md](kaggle/README.md) and `scripts/prepare_kaggle_odir.py` (~4.2k / 914 / 906 split).
+
+```bash
+# Local ingest (Hugging Face ODIR)
+python scripts/fetch_public_data.py
+python scripts/prepare_data.py
+```
+
+---
+
+## Demo & API tests
+
+Start the server (checkpoint path via `MODEL_PATH`):
+
+```bash
+set MODEL_PATH=models\checkpoints\best.ckpt
+uvicorn src.api.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+- **Interactive docs:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+- **Upload UI:** [http://127.0.0.1:8000/demo](http://127.0.0.1:8000/demo)
+
+<p align="center">
+  <img src="docs/images/demo-inference.png" alt="OptiGuard demo page with fundus upload and multi-task prediction results" width="820"/>
+</p>
+
+<p align="center">
+  <img src="docs/images/api-test-suite.png" alt="Summary of GET /health response and pytest API test run" width="720"/>
+</p>
+
+```bash
+pytest tests/test_api.py tests/test_schemas.py -q
+```
+
+Regenerate README figures (server must be running for live API cards):
+
+```bash
+python scripts/capture_demo_screenshot.py
+python scripts/capture_api_test_card.py
+```
+
+---
 
 ## Quick start
-
-### Requirements
-
-- Python 3.10 or 3.11
-- 16 GB RAM recommended; NVIDIA GPU optional but preferred for training
-- Fundus datasets placed under `data/` (see [Data preparation](#data-preparation))
 
 ### Install
 
 ```bash
-git clone https://github.com/your-org/OptiGuard.git
+git clone https://github.com/achrafS133/OptiGuard.git
 cd OptiGuard
 
 python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# Linux / macOS
-# source .venv/bin/activate
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # Linux / macOS
 
 pip install -e ".[dev]"
+copy .env.example .env          # adjust MODEL_PATH, LOG_LEVEL, etc.
 ```
 
-Copy environment defaults and adjust paths:
+Place `best.ckpt` under `models/checkpoints/` (see [Train on Kaggle](#train-on-kaggle-free-gpu)).
 
-```bash
-copy .env.example .env   # Windows
-# cp .env.example .env   # Unix
-```
-
-### Train
+### Train (local)
 
 ```bash
 optiguard-train --config configs/train_config.yaml
-# or
-python -m src.models.train --config configs/train_config.yaml
 ```
 
-Checkpoints are written to `models/checkpoints/` (gitignored).
+Defaults target **B0 @ 320px, batch 8** for ~8 GB GPUs. CPU fallback: `configs/train_local_cpu.yaml`.
 
-### Run the API
+### Evaluate
 
 ```bash
-optiguard-serve
-# or
-uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
+python scripts/evaluate.py --checkpoint models/checkpoints/best.ckpt --config configs/train_kaggle.yaml
 ```
-
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for interactive OpenAPI docs, or [http://127.0.0.1:8000/demo](http://127.0.0.1:8000/demo) for the upload UI (research disclaimer shown).
 
 ### Docker
 
@@ -76,75 +140,52 @@ Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for interactive Op
 docker compose -f deployment/docker/docker-compose.yml up --build
 ```
 
-Set `MODEL_PATH` to your checkpoint inside the container (default: `/app/models/checkpoints/best.ckpt`).
+---
 
-## Data preparation
+## Train on Kaggle (free GPU)
 
-Licensed public data only (no clinical web scraping):
+End-to-end notebook and kernel settings: **[kaggle/README.md](kaggle/README.md)**
 
-```bash
-# 1) Fetch ODIR fundus images from Hugging Face (default)
-python scripts/fetch_public_data.py
+1. Upload dataset or run `scripts/prepare_kaggle_odir.py` in the kernel.
+2. Train with `configs/train_kaggle.yaml` (batch 16, monitor `val/auc_dr`).
+3. Download outputs: `kaggle kernels output <your-kernel> -p models/checkpoints`
 
-# Optional: also pull APTOS 2019 from Kaggle (requires ~/.kaggle/kaggle.json)
-python scripts/fetch_public_data.py --aptos
+Best validation DR AUC on the Kaggle split: **~0.78** (see kernel logs).
 
-# 2) QC, deduplication, patient-level splits, CLAHE preprocessing
-python scripts/prepare_data.py
-```
-
-Outputs:
-
-- `data/raw/combined_manifest.csv` — merged source manifest
-- `data/manifest.json` — provenance (sources, licenses)
-- `data/processed/{train,val,test}/` + `*_labels.csv` with `dr_grade`, `glaucoma`, `cataract`
-
-ODIR provides **binary presence** labels (not full DR 0–4 grading). For 5-class DR, add APTOS via `--aptos`.
-
-### Train, evaluate, serve
-
-```bash
-optiguard-train --config configs/train_config.yaml
-python scripts/evaluate.py --checkpoint models/checkpoints/best.ckpt
-set MODEL_PATH=models/checkpoints/best.ckpt
-optiguard-serve
-```
-
-Defaults in `configs/train_config.yaml` target **EfficientNet-B0 @ 320px, batch 8** for ~8 GB GPUs (e.g. RTX 2070 Super). Install CUDA wheels with `scripts/install_pytorch_cuda.ps1` (requires several GB free on the system drive).
-
-If CUDA wheels cannot be installed, use `configs/train_local_cpu.yaml` (shorter run, 256px).
+---
 
 ## Project layout
 
 ```
 OptiGuard/
-├── configs/              # Training YAML
-├── deployment/docker/    # Dockerfile & Compose
-├── docs/                 # Figures and supplementary docs
-├── notebooks/            # EDA and training notebooks
-├── scripts/              # Data ingest helpers
-├── src/
-│   ├── api/              # FastAPI app & schemas
-│   ├── data/             # Datasets, augments, preprocessing
-│   ├── models/           # Architecture, train loop, explainability
-│   └── utils/            # Logging, privacy helpers
-└── tests/                # Unit tests (pytest)
+├── configs/                 # train_config.yaml, train_kaggle.yaml, …
+├── docs/images/             # README figures (dataset, eval, demo, tests)
+├── kaggle/                  # Kaggle workflow documentation
+├── reports/                 # evaluation.md / .json
+├── scripts/                 # data prep, evaluate, screenshot helpers
+├── src/api/                 # FastAPI app, schemas, static demo
+├── src/data/                # datasets, augmentations, preprocessing
+├── src/models/              # architecture, Lightning training, Grad-CAM
+└── tests/                   # pytest (API + schemas)
 ```
 
-Internal Python symbols still use the `OphthalmoGuard*` prefix from the original codebase; the product name is **OptiGuard AI**.
+Internal Python modules may still use the historical `OphthalmoGuard*` prefix; the product name is **OptiGuard AI**.
+
+---
 
 ## Configuration
 
-Primary training settings live in `configs/train_config.yaml` (backbone, batch size, losses, early stopping, checkpoint monitors).
-
-Environment variables for the API:
-
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `MODEL_PATH` | `models/checkpoints/best.ckpt` | Lightning / PyTorch checkpoint |
+| `MODEL_PATH` | `models/checkpoints/best.ckpt` | Lightning checkpoint |
+| `OPTIGUARD_TRAINED_TASKS` | inferred from checkpoint | Comma-separated task list fallback |
 | `LOG_LEVEL` | `INFO` | Logging verbosity |
 | `LOG_JSON` | `false` | JSON logs to `logs/optiguard.log` |
-| `CORS_ORIGINS` | `*` | Comma-separated allowed origins |
+| `CORS_ORIGINS` | `*` | Allowed browser origins |
+
+Training hyperparameters: `configs/train_config.yaml` and `configs/train_kaggle.yaml`.
+
+---
 
 ## Development
 
@@ -152,19 +193,18 @@ Environment variables for the API:
 ruff check src tests
 black --check src tests
 pytest tests -q
-pre-commit run --all-files   # after pip install pre-commit && pre-commit install
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Privacy & compliance notes
+---
 
-Utilities in `src/utils/privacy.py` sketch de-identification and audit patterns. Deploying in regulated environments requires your own risk assessment, BAAs, and validation — this repo does not certify HIPAA/CE marking by itself.
+## Privacy & compliance
+
+Utilities in `src/utils/privacy.py` sketch de-identification patterns. Production deployment in regulated settings requires your own validation, risk assessment, and legal review — this repository does not confer HIPAA, CE, or FDA clearance.
+
+---
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md).
+MIT — see [LICENSE](LICENSE). Changelog: [CHANGELOG.md](CHANGELOG.md).

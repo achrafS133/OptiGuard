@@ -1,0 +1,77 @@
+# OptiGuard — Kaggle Notebook (GPU T4 x2 / P100)
+# Paths are relative to repo root; checkpoints go to /kaggle/working
+
+tasks:
+  mode: auto
+  enabled: []
+
+model:
+  backbone: "efficientnet_b0"
+  pretrained: true
+  num_classes:
+    dr: 2
+    glaucoma: 2
+    cataract: 2
+  dropout: 0.3
+  use_attention_pooling: true
+
+data:
+  train_path: "data/processed/train"
+  val_path: "data/processed/val"
+  test_path: "data/processed/test"
+  train_labels: "data/processed/train_labels.csv"
+  val_labels: "data/processed/val_labels.csv"
+  test_labels: "data/processed/test_labels.csv"
+  image_size: 352
+  crop_size: 320
+  batch_size: 16
+  num_workers: 2
+  pin_memory: true
+
+training:
+  max_epochs: 25
+  learning_rate: 1.0e-4
+  weight_decay: 1.0e-5
+  scheduler: "cosine"
+  warmup_epochs: 3
+  gradient_clip_val: 1.0
+  precision: "16-mixed"
+
+loss:
+  dr:
+    type: "focal"
+    gamma: 2.0
+    weight: 0.4
+  glaucoma:
+    type: "ce"
+    weight: 0.3
+  cataract:
+    type: "ce"
+    weight: 0.3
+
+early_stopping:
+  monitor: "val/loss"
+  patience: 6
+  mode: "min"
+
+checkpoint:
+  save_top_k: 1
+  monitor: "val/auc_dr"
+  mode: "max"
+  save_last: true
+  filename: "best"
+
+logging:
+  project: "optiguard-ai-kaggle"
+  use_wandb: false
+  save_dir: "/kaggle/working/models/checkpoints"
+
+hardware:
+  accelerator: "gpu"
+  devices: 1
+  strategy: "auto"
+
+inference:
+  image_size: 320
+  disclaimer: >
+    Research prototype only — not a medical device.
