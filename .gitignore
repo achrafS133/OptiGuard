@@ -55,6 +55,11 @@ notebooks/lightning_logs/
 # pyenv
 .python-version
 
+# Local CI simulation / worktrees (not pushed)
+.ci-sim-*/
+.ci-venv/
+wt-main-*/
+
 # Environment
 .env
 .venv

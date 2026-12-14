@@ -9,6 +9,8 @@ on:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    env:
+      RUFF_NO_CACHE: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -35,12 +37,24 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           ! grep -q '^import pytest$' tests/test_dataset.py
+          py_count="$(git ls-files src tests | grep -c '\.py$' || true)"
+          echo "Tracked Python files under src/ and tests/: ${py_count}"
+          test "${py_count}" -ge 20
 
       - name: Ruff
-        run: python -m ruff check src tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t pyfiles < <(git ls-files src tests | grep '\.py$')
+          echo "Ruff $(python -m ruff --version) on ${#pyfiles[@]} files"
+          python -m ruff check --config pyproject.toml "${pyfiles[@]}"
 
       - name: Black
-        run: python -m black --check src tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t pyfiles < <(git ls-files src tests | grep '\.py$')
+          python -m black --check "${pyfiles[@]}"
 
       - name: Install dependencies
         run: pip install -e ".[dev]"
