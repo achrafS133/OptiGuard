@@ -10,7 +10,7 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     env:
-      RUFF_NO_CACHE: "1"
+      RUFF_NO_CACHE: "true"
     strategy:
       fail-fast: false
       matrix:
