@@ -43,7 +43,8 @@ jobs:
 
       - name: Ruff
         run: |
-          python -m ruff check src tests --output-format=github
+          python -m ruff --version
+          python -m ruff check src tests
 
       - name: Black
         run: |
