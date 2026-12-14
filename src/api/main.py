@@ -18,14 +18,13 @@ from typing import List, Optional
 
 import numpy as np
 import torch
-from PIL import Image
-
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 
-from src import __version__ as APP_VERSION
+from src import __version__ as app_version
 from src.api.schemas import (
     AttentionRegion,
     HealthCheckResponse,
@@ -139,10 +138,7 @@ def _model_settings_from_checkpoint(checkpoint: dict) -> dict:
 
 
 def _build_class_name_map(num_classes: dict[str, int]) -> dict[str, list[str]]:
-    return {
-        task: task_class_names(task, int(n_classes))
-        for task, n_classes in num_classes.items()
-    }
+    return {task: task_class_names(task, int(n_classes)) for task, n_classes in num_classes.items()}
 
 
 def load_model(model_path: Optional[str] = None):
@@ -164,7 +160,9 @@ def load_model(model_path: Optional[str] = None):
         "num_classes",
         {"dr": 2, "glaucoma": 2, "cataract": 2},
     )
-    trained_tasks = _parse_trained_tasks(os.getenv("OPTIGUARD_TRAINED_TASKS", "dr,glaucoma,cataract"))
+    trained_tasks = _parse_trained_tasks(
+        os.getenv("OPTIGUARD_TRAINED_TASKS", "dr,glaucoma,cataract")
+    )
     checkpoint_loaded = False
 
     model = OphthalmoGuardModel(
@@ -199,7 +197,9 @@ def load_model(model_path: Optional[str] = None):
             except Exception as exc:
                 logger.error("Failed to load checkpoint %s: %s", checkpoint_path, exc)
         else:
-            logger.warning("MODEL_PATH %s not found — using backbone initialization only", model_path)
+            logger.warning(
+                "MODEL_PATH %s not found — using backbone initialization only", model_path
+            )
     else:
         logger.warning("No MODEL_PATH set — using backbone initialization only")
 
@@ -241,7 +241,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="OptiGuard AI",
     description="Multi-task fundus screening with explainable AI (research / decision-support)",
-    version=APP_VERSION,
+    version=app_version,
     lifespan=lifespan,
     contact={"name": "OptiGuard Team"},
     license_info={"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
@@ -270,7 +270,7 @@ async def root():
     """Service metadata and navigation links."""
     return {
         "name": "OptiGuard AI",
-        "version": APP_VERSION,
+        "version": app_version,
         "description": "Fundus screening API for DR, glaucoma, and cataract tasks",
         "links": {
             "health": "/health",
@@ -300,7 +300,7 @@ async def health_check():
         model_loaded=model is not None,
         checkpoint_loaded=checkpoint_loaded,
         trained_tasks=trained_tasks,
-        version=APP_VERSION,
+        version=app_version,
         gpu_available=torch.cuda.is_available(),
     )
 
@@ -490,7 +490,7 @@ async def model_info():
 
     return {
         "name": "OptiGuard AI",
-        "version": APP_VERSION,
+        "version": app_version,
         "backbone": model_backbone,
         "tasks": list(class_names.keys()),
         "trained_tasks": trained_tasks,

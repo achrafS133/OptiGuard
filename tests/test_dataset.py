@@ -1,7 +1,6 @@
 """Dataset and collate tests."""
 
 import pandas as pd
-import pytest
 import torch
 
 from src.data.dataset import FundusDataset, collate_multi_task
