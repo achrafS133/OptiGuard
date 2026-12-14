@@ -27,10 +27,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install linters
+      - name: Install Black
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "ruff==0.7.2" "black>=23"
+          python -m pip install "black>=23"
 
       - name: Verify tree
         if: github.event_name == 'pull_request'
@@ -42,19 +42,13 @@ jobs:
           test "${py_count}" -ge 20
 
       - name: Ruff
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t pyfiles < <(git ls-files src tests | grep '\.py$')
-          echo "Ruff $(python -m ruff --version) on ${#pyfiles[@]} files"
-          python -m ruff check --config pyproject.toml "${pyfiles[@]}"
+        uses: astral-sh/ruff-action@v2
+        with:
+          version: "0.7.2"
+          args: check src tests
 
       - name: Black
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t pyfiles < <(git ls-files src tests | grep '\.py$')
-          python -m black --check "${pyfiles[@]}"
+        run: python -m black --check src tests
 
       - name: Install dependencies
         run: pip install -e ".[dev]"
