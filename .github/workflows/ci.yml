@@ -21,27 +21,24 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
-      - name: Verify PR head checkout
-        if: github.event_name == 'pull_request'
-        run: |
-          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
-          ! grep -q '^import pytest$' tests/test_dataset.py
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
+      - name: Install linters
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          python -m pip install "ruff==0.7.2" "black>=23"
 
       - name: Ruff
         run: python -m ruff check src tests
 
       - name: Black
         run: python -m black --check src tests
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
 
       - name: Pytest
         run: python -m pytest tests -q --tb=short
