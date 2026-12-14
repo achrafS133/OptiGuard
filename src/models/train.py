@@ -13,6 +13,7 @@ from typing import Any, Dict
 
 import pytorch_lightning as pl
 import torch
+import wandb
 import yaml
 from pytorch_lightning.callbacks import (
     EarlyStopping,
@@ -26,7 +27,6 @@ from pytorch_lightning.loggers import WandbLogger
 from torchmetrics import AUROC, Accuracy, Recall
 from torchmetrics.classification import MulticlassAUROC
 
-import wandb
 from src.data.dataset import create_dataloaders
 from src.data.task_labels import normalize_task_weights, resolve_active_tasks
 from src.models.architecture import OphthalmoGuardModel
