@@ -41,8 +41,10 @@ jobs:
           echo "Tracked Python files under src/ and tests/: ${py_count}"
           test "${py_count}" -ge 20
 
-      - name: Ruff
-        run: bash -c "python -m ruff --version && python -m ruff check src tests"
+      - name: Lint (ruff)
+        run: |
+          python -m ruff --version
+          python -m ruff check src tests
 
       - name: Black
         run: |
