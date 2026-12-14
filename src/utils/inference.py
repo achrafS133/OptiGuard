@@ -34,9 +34,9 @@ def decode_task_prediction(
     class_names: List[str],
 ) -> Tuple[int, float, List[float]]:
     """
-    Convert task logits to class index, confidence, and probability list.
+      Convert task logits to class index, confidence, and probability list.
 
-  Uses softmax for all configured heads (including 2-class glaucoma).
+    Uses softmax for all configured heads (including 2-class glaucoma).
     """
     if task == "glaucoma" and logits.dim() > 1 and logits.size(-1) == 1:
         prob_pos = torch.sigmoid(logits.view(-1))[0].item()

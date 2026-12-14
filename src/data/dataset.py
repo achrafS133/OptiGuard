@@ -6,29 +6,29 @@ PyTorch Dataset implementation for multi-disease fundus classification.
 Supports both single-label and multi-task learning scenarios.
 """
 
-import torch
-from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
-import pandas as pd
-import numpy as np
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union, Callable
-import cv2
-from PIL import Image
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
-from src.data.preprocessing import FundusPreprocessor, PreprocessingConfig
+import cv2
+import numpy as np
+import pandas as pd
+import torch
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+
 from src.data.augmentation import get_train_transforms, get_val_transforms
+from src.data.preprocessing import FundusPreprocessor, PreprocessingConfig
 from src.data.task_labels import detect_labeled_tasks
 
 
 class FundusDataset(Dataset):
     """
     Multi-task fundus image dataset for eye disease classification.
-    
+
     Supports simultaneous classification of:
     - Diabetic Retinopathy (5-class)
     - Glaucoma (binary)
     - Cataract (4-class)
-    
+
     Example:
         >>> dataset = FundusDataset(
         ...     data_dir="data/processed/train",
@@ -38,7 +38,7 @@ class FundusDataset(Dataset):
         >>> image, labels = dataset[0]
         >>> print(labels)  # {'dr': 2, 'glaucoma': 0, 'cataract': 1}
     """
-    
+
     def __init__(
         self,
         data_dir: Union[str, Path],
@@ -72,8 +72,7 @@ class FundusDataset(Dataset):
             self.labels_df = pd.read_csv(labels_path)
             self.active_tasks = active_tasks or detect_labeled_tasks(labels_path)
             self.image_files = [
-                self.data_dir / f"{img_id}.png"
-                for img_id in self.labels_df["image_id"]
+                self.data_dir / f"{img_id}.png" for img_id in self.labels_df["image_id"]
             ]
         else:
             self.labels_df = None
@@ -83,22 +82,22 @@ class FundusDataset(Dataset):
                 + list(self.data_dir.glob("*.jpg"))
                 + list(self.data_dir.glob("*.jpeg"))
             )
-        
+
         # Validate files exist
         self.image_files = [f for f in self.image_files if f.exists()]
-        
+
         if len(self.image_files) == 0:
             raise ValueError(f"No images found in {self.data_dir}")
-        
+
         print(f"Loaded {len(self.image_files)} images from {self.data_dir}")
-    
+
     def __len__(self) -> int:
         return len(self.image_files)
-    
+
     def __getitem__(self, idx: int) -> Tuple[torch.Tensor, Dict[str, int]]:
         """
         Get a single sample.
-        
+
         Returns:
             image: Tensor of shape (C, H, W)
             labels: Dictionary with task labels
@@ -128,20 +127,20 @@ class FundusDataset(Dataset):
             image = transformed["image"]
 
         labels = self._get_labels(idx)
-        
+
         if self.return_path:
             return image, labels, str(image_path)
-        
+
         return image, labels
-    
+
     def _get_labels(self, idx: int) -> Dict[str, int]:
         """Extract labels for the given index."""
         if self.labels_df is None:
             # Return dummy labels for inference
             return {"dr": -1, "glaucoma": -1, "cataract": -1}
-        
+
         row = self.labels_df.iloc[idx]
-        
+
         labels = {}
 
         if "dr" in self.active_tasks and self.task in ["dr", "multi"]:
@@ -154,65 +153,54 @@ class FundusDataset(Dataset):
             labels["cataract"] = int(row["cataract"])
 
         return labels
-    
+
     def get_class_weights(self, task: str = "dr") -> torch.Tensor:
         """
         Calculate class weights for handling imbalanced data.
-        
+
         Args:
             task: Which task to calculate weights for
-            
+
         Returns:
             Tensor of class weights
         """
         if self.labels_df is None:
             raise ValueError("Cannot calculate weights without labels")
-        
-        column_map = {
-            "dr": "dr_grade",
-            "glaucoma": "glaucoma",
-            "cataract": "cataract"
-        }
-        
+
+        column_map = {"dr": "dr_grade", "glaucoma": "glaucoma", "cataract": "cataract"}
+
         col = column_map.get(task, "dr_grade")
         if col not in self.labels_df.columns:
             col = "diagnosis"  # Fallback for APTOS format
-        
+
         class_counts = self.labels_df[col].value_counts().sort_index()
-        
+
         # Inverse frequency weighting
         weights = 1.0 / class_counts.values
         weights = weights / weights.sum() * len(weights)
-        
+
         return torch.tensor(weights, dtype=torch.float32)
-    
+
     def get_sampler_weights(self, task: str = "dr") -> np.ndarray:
         """
         Get per-sample weights for WeightedRandomSampler.
-        
+
         Args:
             task: Which task to weight by
-            
+
         Returns:
             Array of sample weights
         """
         class_weights = self.get_class_weights(task)
-        
-        column_map = {
-            "dr": "dr_grade",
-            "glaucoma": "glaucoma",
-            "cataract": "cataract"
-        }
-        
+
+        column_map = {"dr": "dr_grade", "glaucoma": "glaucoma", "cataract": "cataract"}
+
         col = column_map.get(task, "dr_grade")
         if col not in self.labels_df.columns:
             col = "diagnosis"
-        
-        sample_weights = np.array([
-            class_weights[label].item() 
-            for label in self.labels_df[col]
-        ])
-        
+
+        sample_weights = np.array([class_weights[label].item() for label in self.labels_df[col]])
+
         return sample_weights
 
 
@@ -233,7 +221,7 @@ def create_dataloaders(
 ) -> Tuple[DataLoader, DataLoader]:
     """
     Create training and validation dataloaders.
-    
+
     Args:
         train_dir: Training images directory
         val_dir: Validation images directory
@@ -244,7 +232,7 @@ def create_dataloaders(
         image_size: Target image size
         use_weighted_sampler: Use weighted sampler for class balance
         augmentation_config: Optional augmentation configuration
-        
+
     Returns:
         Tuple of (train_loader, val_loader)
     """
@@ -281,17 +269,15 @@ def create_dataloaders(
         active_tasks=active_tasks,
         max_load_side=max(prep_size, target_size),
     )
-    
+
     # Create sampler for class imbalance
     sampler = None
     if use_weighted_sampler:
         sample_weights = train_dataset.get_sampler_weights("dr")
         sampler = WeightedRandomSampler(
-            weights=sample_weights,
-            num_samples=len(sample_weights),
-            replacement=True
+            weights=sample_weights, num_samples=len(sample_weights), replacement=True
         )
-    
+
     loader_common = {
         "batch_size": batch_size,
         "num_workers": num_workers,
@@ -328,7 +314,6 @@ def collate_multi_task(batch):
     images = torch.stack([item[0] for item in batch], dim=0).contiguous()
     label_keys = batch[0][1].keys()
     labels = {
-        key: torch.tensor([item[1][key] for item in batch], dtype=torch.long)
-        for key in label_keys
+        key: torch.tensor([item[1][key] for item in batch], dtype=torch.long) for key in label_keys
     }
     return images, labels
