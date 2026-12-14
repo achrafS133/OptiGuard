@@ -25,13 +25,7 @@ ODIR_LABEL_TO_TASKS: Dict[str, Dict[str, int]] = {
 
 
 def normalize_odir_label(label: str) -> str:
-    return (
-        str(label)
-        .strip()
-        .lower()
-        .replace(" ", "_")
-        .replace("-", "_")
-    )
+    return str(label).strip().lower().replace(" ", "_").replace("-", "_")
 
 
 def tasks_from_odir_label(label: str) -> Dict[str, int]:
