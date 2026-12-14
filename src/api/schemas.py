@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class TaskEnum(str, Enum):
     """Available prediction tasks."""
+
     DR = "dr"
     GLAUCOMA = "glaucoma"
     CATARACT = "cataract"
@@ -22,6 +23,7 @@ class TaskEnum(str, Enum):
 
 class DRGrade(int, Enum):
     """Diabetic Retinopathy severity grades."""
+
     NO_DR = 0
     MILD = 1
     MODERATE = 2
@@ -31,12 +33,14 @@ class DRGrade(int, Enum):
 
 class GlaucomaStatus(int, Enum):
     """Glaucoma classification."""
+
     NORMAL = 0
     GLAUCOMA = 1
 
 
 class CataractGrade(int, Enum):
     """Cataract severity grades."""
+
     NONE = 0
     MILD = 1
     MODERATE = 2
@@ -45,6 +49,7 @@ class CataractGrade(int, Enum):
 
 class AttentionRegion(BaseModel):
     """Region of attention from Grad-CAM analysis."""
+
     id: int = Field(..., description="Region identifier")
     name: str = Field(..., description="Anatomical region name")
     bounds: Dict[str, int] = Field(..., description="Bounding box coordinates")
@@ -54,6 +59,7 @@ class AttentionRegion(BaseModel):
 
 class SafetyFlag(BaseModel):
     """Clinical safety warning."""
+
     type: str = Field(..., description="Warning type code")
     message: str = Field(..., description="Human-readable warning message")
     severity: str = Field(..., description="Warning severity: info, warning, error, critical")
@@ -61,6 +67,7 @@ class SafetyFlag(BaseModel):
 
 class TaskPrediction(BaseModel):
     """Prediction result for a single task."""
+
     task: str = Field(..., description="Task name (dr, glaucoma, cataract)")
     predicted_class: int = Field(..., description="Predicted class index")
     class_name: str = Field(..., description="Human-readable class name")
@@ -70,6 +77,7 @@ class TaskPrediction(BaseModel):
 
 class PredictionRequest(BaseModel):
     """Request body for prediction endpoint."""
+
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
@@ -80,14 +88,8 @@ class PredictionRequest(BaseModel):
         }
     )
 
-    include_explanation: bool = Field(
-        default=True,
-        description="Generate Grad-CAM explanation"
-    )
-    tasks: List[TaskEnum] = Field(
-        default=[TaskEnum.ALL],
-        description="Which tasks to run"
-    )
+    include_explanation: bool = Field(default=True, description="Generate Grad-CAM explanation")
+    tasks: List[TaskEnum] = Field(default=[TaskEnum.ALL], description="Which tasks to run")
     patient_id: Optional[str] = Field(
         default=None,
         description="Optional patient identifier for tracking",
@@ -96,6 +98,7 @@ class PredictionRequest(BaseModel):
 
 class PredictionResponse(BaseModel):
     """Response from prediction endpoint."""
+
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
@@ -138,22 +141,18 @@ class PredictionResponse(BaseModel):
 
     # Explainability
     attention_regions: Optional[List[AttentionRegion]] = Field(
-        default=None,
-        description="High-attention regions from Grad-CAM"
+        default=None, description="High-attention regions from Grad-CAM"
     )
     clinical_notes: Optional[str] = Field(
-        default=None,
-        description="AI-generated clinical interpretation"
+        default=None, description="AI-generated clinical interpretation"
     )
     explanation_image_url: Optional[str] = Field(
-        default=None,
-        description="URL to Grad-CAM visualization"
+        default=None, description="URL to Grad-CAM visualization"
     )
 
     # Safety
     safety_flags: List[SafetyFlag] = Field(
-        default_factory=list,
-        description="Clinical safety warnings"
+        default_factory=list, description="Clinical safety warnings"
     )
     recommended_action: str = Field(
         default="routine_screening",
@@ -178,6 +177,7 @@ class PredictionResponse(BaseModel):
 
 class HealthCheckResponse(BaseModel):
     """Health check response."""
+
     status: str = Field(default="healthy")
     model_loaded: bool = Field(default=True)
     checkpoint_loaded: bool = Field(default=False)
@@ -188,6 +188,7 @@ class HealthCheckResponse(BaseModel):
 
 class BatchPredictionRequest(BaseModel):
     """Request for batch prediction."""
+
     image_urls: List[str] = Field(..., description="URLs of images to process")
     include_explanation: bool = Field(default=False)
     tasks: List[TaskEnum] = Field(default=[TaskEnum.DR])
@@ -195,6 +196,7 @@ class BatchPredictionRequest(BaseModel):
 
 class BatchPredictionResponse(BaseModel):
     """Response for batch prediction."""
+
     request_id: str
     total_images: int
     processed: int

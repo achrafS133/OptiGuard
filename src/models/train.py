@@ -59,11 +59,14 @@ class OphthalmoGuardLightning(pl.LightningModule):
         self.model = OphthalmoGuardModel(
             backbone_name=model_config.get("backbone", "efficientnet_b4"),
             pretrained=model_config.get("pretrained", True),
-            num_classes=model_config.get("num_classes", {
-                "dr": 5,
-                "glaucoma": 2,
-                "cataract": 4,
-            }),
+            num_classes=model_config.get(
+                "num_classes",
+                {
+                    "dr": 5,
+                    "glaucoma": 2,
+                    "cataract": 4,
+                },
+            ),
             dropout=model_config.get("dropout", 0.3),
             use_attention_pooling=model_config.get("use_attention_pooling", True),
         )

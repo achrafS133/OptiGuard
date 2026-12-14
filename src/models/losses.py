@@ -49,11 +49,7 @@ class FocalLoss(nn.Module):
         self.reduction = reduction
         self.label_smoothing = label_smoothing
 
-    def forward(
-        self,
-        inputs: torch.Tensor,
-        targets: torch.Tensor
-    ) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         """
         Compute focal loss.
 
@@ -66,10 +62,7 @@ class FocalLoss(nn.Module):
         """
         # Compute cross-entropy (with optional label smoothing)
         ce_loss = F.cross_entropy(
-            inputs,
-            targets,
-            reduction='none',
-            label_smoothing=self.label_smoothing
+            inputs, targets, reduction="none", label_smoothing=self.label_smoothing
         )
 
         # Get probabilities for the correct class
@@ -108,11 +101,7 @@ class LabelSmoothingCrossEntropy(nn.Module):
         self.smoothing = smoothing
         self.reduction = reduction
 
-    def forward(
-        self,
-        inputs: torch.Tensor,
-        targets: torch.Tensor
-    ) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         n_classes = inputs.size(-1)
 
         # Create smoothed labels
@@ -156,11 +145,7 @@ class AsymmetricLoss(nn.Module):
         self.gamma_pos = gamma_pos
         self.clip = clip
 
-    def forward(
-        self,
-        inputs: torch.Tensor,
-        targets: torch.Tensor
-    ) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         # Convert to binary format if needed
         targets_one_hot = F.one_hot(targets, num_classes=inputs.size(-1)).float()
 
@@ -171,13 +156,11 @@ class AsymmetricLoss(nn.Module):
         pos_term = targets_one_hot * torch.log(probs.clamp(min=1e-8))
         # Apply asymmetric clipping to negatives
         probs_clipped = (probs + self.clip).clamp(max=1)
-        neg_term_clipped = (1 - targets_one_hot) * torch.log(
-            (1 - probs_clipped).clamp(min=1e-8)
-        )
+        neg_term_clipped = (1 - targets_one_hot) * torch.log((1 - probs_clipped).clamp(min=1e-8))
 
         # Apply focusing
         pos_weight = (1 - probs) ** self.gamma_pos
-        neg_weight = probs ** self.gamma_neg
+        neg_weight = probs**self.gamma_neg
 
         loss = -(pos_weight * pos_term + neg_weight * neg_term_clipped)
 
@@ -239,9 +222,11 @@ class MultiTaskLoss(nn.Module):
             even = 1.0 / len(self.active_tasks)
             self.normalized_weights = {t: even for t in self.active_tasks}
         else:
-            self.normalized_weights = {
-                t: self.task_weights[t] / weight_total for t in self.active_tasks
-            } if self.active_tasks else {}
+            self.normalized_weights = (
+                {t: self.task_weights[t] / weight_total for t in self.active_tasks}
+                if self.active_tasks
+                else {}
+            )
 
         # Initialize loss functions
         self.loss_fns = nn.ModuleDict()
@@ -255,16 +240,13 @@ class MultiTaskLoss(nn.Module):
             elif loss_type == "bce":
                 self.loss_fns[task] = nn.BCEWithLogitsLoss()
             else:  # ce
-                self.loss_fns[task] = nn.CrossEntropyLoss(
-                    weight=self.class_weights.get(task)
-                )
+                self.loss_fns[task] = nn.CrossEntropyLoss(weight=self.class_weights.get(task))
 
         # Learnable weights (uncertainty-based)
         if learn_weights:
-            self.log_vars = nn.ParameterDict({
-                task: nn.Parameter(torch.zeros(1))
-                for task in self.task_weights.keys()
-            })
+            self.log_vars = nn.ParameterDict(
+                {task: nn.Parameter(torch.zeros(1)) for task in self.task_weights.keys()}
+            )
         else:
             self.log_vars = None
 
@@ -297,7 +279,9 @@ class MultiTaskLoss(nn.Module):
 
             # Handle BCE for glaucoma (binary)
             if self.task_loss_types[task] == "bce":
-                logits = logits[:, 1] if logits.dim() > 1 and logits.size(-1) == 2 else logits.squeeze()
+                logits = (
+                    logits[:, 1] if logits.dim() > 1 and logits.size(-1) == 2 else logits.squeeze()
+                )
                 labels = labels.float()
 
             # Compute task loss
@@ -337,11 +321,7 @@ class OrdinalRegressionLoss(nn.Module):
         super().__init__()
         self.num_classes = num_classes
 
-    def forward(
-        self,
-        inputs: torch.Tensor,
-        targets: torch.Tensor
-    ) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         # Create ordinal targets: for class k, targets are [1]*k + [0]*(K-k-1)
         batch_size = targets.size(0)
 

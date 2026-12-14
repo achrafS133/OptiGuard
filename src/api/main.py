@@ -138,10 +138,7 @@ def _model_settings_from_checkpoint(checkpoint: dict) -> dict:
 
 
 def _build_class_name_map(num_classes: dict[str, int]) -> dict[str, list[str]]:
-    return {
-        task: task_class_names(task, int(n_classes))
-        for task, n_classes in num_classes.items()
-    }
+    return {task: task_class_names(task, int(n_classes)) for task, n_classes in num_classes.items()}
 
 
 def load_model(model_path: Optional[str] = None):
@@ -163,7 +160,9 @@ def load_model(model_path: Optional[str] = None):
         "num_classes",
         {"dr": 2, "glaucoma": 2, "cataract": 2},
     )
-    trained_tasks = _parse_trained_tasks(os.getenv("OPTIGUARD_TRAINED_TASKS", "dr,glaucoma,cataract"))
+    trained_tasks = _parse_trained_tasks(
+        os.getenv("OPTIGUARD_TRAINED_TASKS", "dr,glaucoma,cataract")
+    )
     checkpoint_loaded = False
 
     model = OphthalmoGuardModel(
@@ -198,7 +197,9 @@ def load_model(model_path: Optional[str] = None):
             except Exception as exc:
                 logger.error("Failed to load checkpoint %s: %s", checkpoint_path, exc)
         else:
-            logger.warning("MODEL_PATH %s not found — using backbone initialization only", model_path)
+            logger.warning(
+                "MODEL_PATH %s not found — using backbone initialization only", model_path
+            )
     else:
         logger.warning("No MODEL_PATH set — using backbone initialization only")
 

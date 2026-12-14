@@ -42,9 +42,9 @@ class AttentionPooling(nn.Module):
         """
         # Compute attention weights
         attention_weights = self.attention(x)
-        attention_weights = F.softmax(
-            attention_weights.view(x.size(0), -1), dim=-1
-        ).view_as(attention_weights)
+        attention_weights = F.softmax(attention_weights.view(x.size(0), -1), dim=-1).view_as(
+            attention_weights
+        )
 
         # Apply attention and pool
         weighted = x * attention_weights
@@ -128,7 +128,8 @@ class EfficientNetBackbone(nn.Module):
     def _get_block_num(param_name: str) -> Optional[int]:
         """Extract block number from parameter name."""
         import re
-        match = re.search(r'blocks\.(\d+)', param_name)
+
+        match = re.search(r"blocks\.(\d+)", param_name)
         if match:
             return int(match.group(1))
         return None
@@ -193,7 +194,7 @@ class OphthalmoGuardModel(nn.Module):
         # Default class numbers
         if num_classes is None:
             num_classes = {
-                "dr": 5,        # No DR, Mild, Moderate, Severe, Proliferative
+                "dr": 5,  # No DR, Mild, Moderate, Severe, Proliferative
                 "glaucoma": 2,  # Normal, Glaucoma
                 "cataract": 4,  # None, Mild, Moderate, Severe
             }
@@ -217,14 +218,16 @@ class OphthalmoGuardModel(nn.Module):
             self.global_pool = nn.AdaptiveAvgPool2d(1)
 
         # Task-specific heads
-        self.heads = nn.ModuleDict({
-            task: ClassificationHead(
-                in_features=feature_dim,
-                num_classes=n_classes,
-                dropout=dropout,
-            )
-            for task, n_classes in num_classes.items()
-        })
+        self.heads = nn.ModuleDict(
+            {
+                task: ClassificationHead(
+                    in_features=feature_dim,
+                    num_classes=n_classes,
+                    dropout=dropout,
+                )
+                for task, n_classes in num_classes.items()
+            }
+        )
 
         # Store attention maps for explainability
         self.last_attention = None
@@ -257,10 +260,7 @@ class OphthalmoGuardModel(nn.Module):
             pooled = self.global_pool(features).flatten(1)
 
         # Task-specific predictions
-        outputs = {
-            task: head(pooled)
-            for task, head in self.heads.items()
-        }
+        outputs = {task: head(pooled) for task, head in self.heads.items()}
 
         if return_features:
             outputs["features"] = pooled
@@ -269,10 +269,7 @@ class OphthalmoGuardModel(nn.Module):
 
         return outputs
 
-    def get_predictions(
-        self,
-        x: torch.Tensor
-    ) -> Dict[str, Tuple[torch.Tensor, torch.Tensor]]:
+    def get_predictions(self, x: torch.Tensor) -> Dict[str, Tuple[torch.Tensor, torch.Tensor]]:
         """
         Get class predictions and confidence scores.
 
@@ -362,10 +359,9 @@ class EnsembleModel(nn.Module):
         )
 
         # Heads
-        self.heads = nn.ModuleDict({
-            task: nn.Linear(512, n_classes)
-            for task, n_classes in num_classes.items()
-        })
+        self.heads = nn.ModuleDict(
+            {task: nn.Linear(512, n_classes) for task, n_classes in num_classes.items()}
+        )
 
     def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
         # Extract features from both backbones
@@ -377,9 +373,6 @@ class EnsembleModel(nn.Module):
         fused = self.fusion(combined)
 
         # Task predictions
-        outputs = {
-            task: head(fused)
-            for task, head in self.heads.items()
-        }
+        outputs = {task: head(fused) for task, head in self.heads.items()}
 
         return outputs

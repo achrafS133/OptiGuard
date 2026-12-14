@@ -19,6 +19,7 @@ import torch.nn.functional as F  # noqa: N812
 try:
     from pytorch_grad_cam import GradCAM, GradCAMPlusPlus
     from pytorch_grad_cam.utils.image import show_cam_on_image
+
     GRAD_CAM_AVAILABLE = True
 except ImportError:
     GRAD_CAM_AVAILABLE = False
@@ -28,13 +29,14 @@ except ImportError:
 @dataclass
 class ExplanationResult:
     """Container for explainability results."""
-    heatmap: np.ndarray                    # Grad-CAM overlay image
-    attention_regions: List[Dict]          # Detected attention regions
-    confidence: float                      # Model confidence score
-    predicted_class: int                   # Predicted class index
-    class_name: str                        # Human-readable class name
-    clinical_notes: str                    # Auto-generated clinical notes
-    raw_cam: np.ndarray                    # Raw CAM values (for further processing)
+
+    heatmap: np.ndarray  # Grad-CAM overlay image
+    attention_regions: List[Dict]  # Detected attention regions
+    confidence: float  # Model confidence score
+    predicted_class: int  # Predicted class index
+    class_name: str  # Human-readable class name
+    clinical_notes: str  # Auto-generated clinical notes
+    raw_cam: np.ndarray  # Raw CAM values (for further processing)
 
 
 class ExplainabilityEngine:
@@ -52,13 +54,7 @@ class ExplainabilityEngine:
 
     # Class names for each task
     CLASS_NAMES = {
-        "dr": [
-            "No DR",
-            "Mild NPDR",
-            "Moderate NPDR",
-            "Severe NPDR",
-            "Proliferative DR"
-        ],
+        "dr": ["No DR", "Mild NPDR", "Moderate NPDR", "Severe NPDR", "Proliferative DR"],
         "glaucoma": ["Normal", "Glaucoma"],
         "cataract": ["None", "Mild", "Moderate", "Severe"],
     }
@@ -124,21 +120,21 @@ class ExplainabilityEngine:
     def _find_target_layer(self) -> str:
         """Auto-detect the best layer for Grad-CAM visualization."""
         # For EfficientNet, target the last conv block
-        if hasattr(self.model, 'backbone'):
-            if hasattr(self.model.backbone, 'backbone'):
+        if hasattr(self.model, "backbone"):
+            if hasattr(self.model.backbone, "backbone"):
                 # EfficientNet in timm
                 return "backbone.backbone.conv_head"
 
         # Fallback: look for common layer names
         for name, module in self.model.named_modules():
-            if 'conv_head' in name or 'layer4' in name:
+            if "conv_head" in name or "layer4" in name:
                 return name
 
         raise ValueError("Could not auto-detect target layer for Grad-CAM")
 
     def _get_layer(self, layer_name: str) -> nn.Module:
         """Get layer module by name."""
-        parts = layer_name.split('.')
+        parts = layer_name.split(".")
         module = self.model
 
         for part in parts:
@@ -270,9 +266,7 @@ class ExplainabilityEngine:
         binary = (cam > threshold).astype(np.uint8)
 
         # Find contours
-        contours, _ = cv2.findContours(
-            binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-        )
+        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         h, w = cam.shape
 
@@ -306,13 +300,15 @@ class ExplainabilityEngine:
             cv2.drawContours(mask, [contour], 0, 1, -1)
             mean_attention = (cam * mask).sum() / mask.sum()
 
-            regions.append({
-                "id": i + 1,
-                "name": region_name,
-                "bounds": {"x": int(x), "y": int(y), "width": int(cw), "height": int(ch)},
-                "attention_score": float(mean_attention),
-                "area_percentage": float(cv2.contourArea(contour) / (h * w) * 100),
-            })
+            regions.append(
+                {
+                    "id": i + 1,
+                    "name": region_name,
+                    "bounds": {"x": int(x), "y": int(y), "width": int(cw), "height": int(ch)},
+                    "attention_score": float(mean_attention),
+                    "area_percentage": float(cv2.contourArea(contour) / (h * w) * 100),
+                }
+            )
 
         # Sort by attention score
         regions.sort(key=lambda r: r["attention_score"], reverse=True)
@@ -341,7 +337,9 @@ class ExplainabilityEngine:
 
         # Add confidence note
         if confidence < 0.7:
-            notes += f"\n\n⚠️ Note: Model confidence is {confidence:.1%}. Manual review recommended."
+            notes += (
+                f"\n\n⚠️ Note: Model confidence is {confidence:.1%}. Manual review recommended."
+            )
         elif confidence > 0.95:
             notes += f"\n\nConfidence: {confidence:.1%} (High)"
         else:
@@ -392,8 +390,24 @@ class ExplainabilityEngine:
             # Add text overlay
             font = cv2.FONT_HERSHEY_SIMPLEX
             cv2.putText(combined, "Original", (10, 30), font, 1, (255, 255, 255), 2)
-            cv2.putText(combined, f"Grad-CAM: {result.class_name}", (w + 10, 30), font, 1, (255, 255, 255), 2)
-            cv2.putText(combined, f"Confidence: {result.confidence:.1%}", (w + 10, 60), font, 0.7, (255, 255, 255), 2)
+            cv2.putText(
+                combined,
+                f"Grad-CAM: {result.class_name}",
+                (w + 10, 30),
+                font,
+                1,
+                (255, 255, 255),
+                2,
+            )
+            cv2.putText(
+                combined,
+                f"Confidence: {result.confidence:.1%}",
+                (w + 10, 60),
+                font,
+                0.7,
+                (255, 255, 255),
+                2,
+            )
 
             cv2.imwrite(str(output_path), cv2.cvtColor(combined, cv2.COLOR_RGB2BGR))
         else:
@@ -443,16 +457,15 @@ def create_attention_overlay(
         Blended visualization
     """
     # Normalize attention map
-    attention_map = (attention_map - attention_map.min()) / (attention_map.max() - attention_map.min() + 1e-8)
+    attention_map = (attention_map - attention_map.min()) / (
+        attention_map.max() - attention_map.min() + 1e-8
+    )
 
     # Resize to image size
     attention_map = cv2.resize(attention_map, (image.shape[1], image.shape[0]))
 
     # Apply colormap
-    heatmap = cv2.applyColorMap(
-        (attention_map * 255).astype(np.uint8),
-        colormap
-    )
+    heatmap = cv2.applyColorMap((attention_map * 255).astype(np.uint8), colormap)
     heatmap = cv2.cvtColor(heatmap, cv2.COLOR_BGR2RGB)
 
     # Blend

@@ -17,6 +17,7 @@ import numpy as np
 @dataclass
 class PreprocessingConfig:
     """Configuration for fundus preprocessing."""
+
     image_size: int = 512
     crop_size: int = 448
     apply_clahe: bool = True
@@ -46,9 +47,7 @@ class FundusPreprocessor:
         pass
 
     def process(
-        self,
-        image: Union[str, Path, np.ndarray],
-        return_original: bool = False
+        self, image: Union[str, Path, np.ndarray], return_original: bool = False
     ) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
         """
         Apply full preprocessing pipeline to a fundus image.
@@ -105,9 +104,7 @@ class FundusPreprocessor:
         _, thresh = cv2.threshold(gray, 10, 255, cv2.THRESH_BINARY)
 
         # Find contours
-        contours, _ = cv2.findContours(
-            thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-        )
+        contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         if not contours:
             return image
@@ -124,7 +121,7 @@ class FundusPreprocessor:
         h = min(image.shape[0] - y, h + 2 * padding)
 
         # Crop to bounding rectangle
-        cropped = image[y:y+h, x:x+w]
+        cropped = image[y : y + h, x : x + w]
 
         # Make square by padding the shorter dimension
         if cropped.shape[0] != cropped.shape[1]:
@@ -135,8 +132,7 @@ class FundusPreprocessor:
             x_offset = (size - cropped.shape[1]) // 2
 
             squared[
-                y_offset:y_offset+cropped.shape[0],
-                x_offset:x_offset+cropped.shape[1]
+                y_offset : y_offset + cropped.shape[0], x_offset : x_offset + cropped.shape[1]
             ] = cropped
 
             return squared
@@ -150,7 +146,7 @@ class FundusPreprocessor:
         start_y = (h - crop_size) // 2
         start_x = (w - crop_size) // 2
 
-        return image[start_y:start_y+crop_size, start_x:start_x+crop_size]
+        return image[start_y : start_y + crop_size, start_x : start_x + crop_size]
 
     def _apply_clahe(self, image: np.ndarray) -> np.ndarray:
         """
@@ -166,8 +162,7 @@ class FundusPreprocessor:
         """
         # Create CLAHE object locally (to avoid pickling issues)
         clahe = cv2.createCLAHE(
-            clipLimit=self.config.clahe_clip_limit,
-            tileGridSize=self.config.clahe_tile_grid_size
+            clipLimit=self.config.clahe_clip_limit, tileGridSize=self.config.clahe_tile_grid_size
         )
 
         # Convert to LAB color space
@@ -230,9 +225,9 @@ class FundusPreprocessor:
 
         # Overall quality score (0-1)
         quality_score = (
-            0.3 * (1.0 if brightness_ok else 0.5) +
-            0.3 * (1.0 if contrast_ok else 0.5) +
-            0.4 * min(1.0, blur_score / 500)
+            0.3 * (1.0 if brightness_ok else 0.5)
+            + 0.3 * (1.0 if contrast_ok else 0.5)
+            + 0.4 * min(1.0, blur_score / 500)
         )
 
         return {
@@ -243,7 +238,7 @@ class FundusPreprocessor:
             "blur_score": blur_score,
             "blur_ok": blur_ok,
             "quality_score": quality_score,
-            "is_acceptable": quality_score > 0.5
+            "is_acceptable": quality_score > 0.5,
         }
 
 

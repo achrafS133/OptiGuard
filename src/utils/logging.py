@@ -43,11 +43,26 @@ class JSONFormatter(logging.Formatter):
         # Add extra fields
         if self.include_extra:
             extra_keys = set(record.__dict__.keys()) - {
-                "name", "msg", "args", "created", "filename",
-                "funcName", "levelname", "levelno", "lineno",
-                "module", "msecs", "pathname", "process",
-                "processName", "relativeCreated", "stack_info",
-                "exc_info", "exc_text", "thread", "threadName",
+                "name",
+                "msg",
+                "args",
+                "created",
+                "filename",
+                "funcName",
+                "levelname",
+                "levelno",
+                "lineno",
+                "module",
+                "msecs",
+                "pathname",
+                "process",
+                "processName",
+                "relativeCreated",
+                "stack_info",
+                "exc_info",
+                "exc_text",
+                "thread",
+                "threadName",
                 "message",
             }
             for key in extra_keys:
@@ -62,10 +77,10 @@ class ColoredFormatter(logging.Formatter):
     """
 
     COLORS = {
-        "DEBUG": "\033[36m",     # Cyan
-        "INFO": "\033[32m",      # Green
-        "WARNING": "\033[33m",   # Yellow
-        "ERROR": "\033[31m",     # Red
+        "DEBUG": "\033[36m",  # Cyan
+        "INFO": "\033[32m",  # Green
+        "WARNING": "\033[33m",  # Yellow
+        "ERROR": "\033[31m",  # Red
         "CRITICAL": "\033[41m",  # Red background
     }
     RESET = "\033[0m"
@@ -123,9 +138,9 @@ def setup_logging(
         if sys.stdout.isatty():
             console_handler.setFormatter(ColoredFormatter())
         else:
-            console_handler.setFormatter(logging.Formatter(
-                "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
-            ))
+            console_handler.setFormatter(
+                logging.Formatter("%(asctime)s | %(levelname)-8s | %(name)s | %(message)s")
+            )
 
         logger.addHandler(console_handler)
 
@@ -140,9 +155,11 @@ def setup_logging(
     if json_format:
         file_handler.setFormatter(JSONFormatter())
     else:
-        file_handler.setFormatter(logging.Formatter(
-            "%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d | %(message)s"
-        ))
+        file_handler.setFormatter(
+            logging.Formatter(
+                "%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d | %(message)s"
+            )
+        )
 
     logger.addHandler(file_handler)
 

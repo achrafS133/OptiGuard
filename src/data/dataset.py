@@ -72,8 +72,7 @@ class FundusDataset(Dataset):
             self.labels_df = pd.read_csv(labels_path)
             self.active_tasks = active_tasks or detect_labeled_tasks(labels_path)
             self.image_files = [
-                self.data_dir / f"{img_id}.png"
-                for img_id in self.labels_df["image_id"]
+                self.data_dir / f"{img_id}.png" for img_id in self.labels_df["image_id"]
             ]
         else:
             self.labels_df = None
@@ -168,11 +167,7 @@ class FundusDataset(Dataset):
         if self.labels_df is None:
             raise ValueError("Cannot calculate weights without labels")
 
-        column_map = {
-            "dr": "dr_grade",
-            "glaucoma": "glaucoma",
-            "cataract": "cataract"
-        }
+        column_map = {"dr": "dr_grade", "glaucoma": "glaucoma", "cataract": "cataract"}
 
         col = column_map.get(task, "dr_grade")
         if col not in self.labels_df.columns:
@@ -198,20 +193,13 @@ class FundusDataset(Dataset):
         """
         class_weights = self.get_class_weights(task)
 
-        column_map = {
-            "dr": "dr_grade",
-            "glaucoma": "glaucoma",
-            "cataract": "cataract"
-        }
+        column_map = {"dr": "dr_grade", "glaucoma": "glaucoma", "cataract": "cataract"}
 
         col = column_map.get(task, "dr_grade")
         if col not in self.labels_df.columns:
             col = "diagnosis"
 
-        sample_weights = np.array([
-            class_weights[label].item()
-            for label in self.labels_df[col]
-        ])
+        sample_weights = np.array([class_weights[label].item() for label in self.labels_df[col]])
 
         return sample_weights
 
@@ -287,9 +275,7 @@ def create_dataloaders(
     if use_weighted_sampler:
         sample_weights = train_dataset.get_sampler_weights("dr")
         sampler = WeightedRandomSampler(
-            weights=sample_weights,
-            num_samples=len(sample_weights),
-            replacement=True
+            weights=sample_weights, num_samples=len(sample_weights), replacement=True
         )
 
     loader_common = {
@@ -328,7 +314,6 @@ def collate_multi_task(batch):
     images = torch.stack([item[0] for item in batch], dim=0).contiguous()
     label_keys = batch[0][1].keys()
     labels = {
-        key: torch.tensor([item[1][key] for item in batch], dtype=torch.long)
-        for key in label_keys
+        key: torch.tensor([item[1][key] for item in batch], dtype=torch.long) for key in label_keys
     }
     return images, labels

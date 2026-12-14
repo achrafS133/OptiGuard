@@ -21,6 +21,7 @@ try:
     from cryptography.fernet import Fernet
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
     CRYPTO_AVAILABLE = True
 except ImportError:
     CRYPTO_AVAILABLE = False
@@ -29,6 +30,7 @@ except ImportError:
 @dataclass
 class AuditEntry:
     """Audit log entry for HIPAA compliance."""
+
     timestamp: str
     event_type: str
     user_id: str
@@ -63,15 +65,13 @@ class AuditLogger:
         self.logger.setLevel(logging.INFO)
 
         # File handler (append-only)
-        file_handler = logging.FileHandler(self.log_path, mode='a')
-        file_handler.setFormatter(logging.Formatter('%(message)s'))
+        file_handler = logging.FileHandler(self.log_path, mode="a")
+        file_handler.setFormatter(logging.Formatter("%(message)s"))
         self.logger.addHandler(file_handler)
 
         if console_output:
             console_handler = logging.StreamHandler()
-            console_handler.setFormatter(logging.Formatter(
-                '[AUDIT] %(message)s'
-            ))
+            console_handler.setFormatter(logging.Formatter("[AUDIT] %(message)s"))
             self.logger.addHandler(console_handler)
 
     def log(
@@ -140,7 +140,7 @@ class AuditLogger:
             details={
                 "patient_id_hash": self._hash_pii(patient_id) if patient_id else None,
                 "tasks": list(predictions.keys()) if predictions else None,
-            }
+            },
         )
 
     def log_data_access(
@@ -208,10 +208,7 @@ class PrivacyManager:
             salt: Salt for hashing (or from env)
         """
         if not CRYPTO_AVAILABLE:
-            logging.warning(
-                "cryptography package not installed. "
-                "Encryption features disabled."
-            )
+            logging.warning("cryptography package not installed. " "Encryption features disabled.")
 
         self.salt = salt or os.getenv("PRIVACY_SALT", secrets.token_hex(16))
 
@@ -261,9 +258,18 @@ class PrivacyManager:
         - patient_id, name, dob, address, phone, email, ssn
         """
         sensitive_fields = {
-            "patient_id", "name", "first_name", "last_name",
-            "dob", "date_of_birth", "address", "phone",
-            "email", "ssn", "mrn", "medical_record_number"
+            "patient_id",
+            "name",
+            "first_name",
+            "last_name",
+            "dob",
+            "date_of_birth",
+            "address",
+            "phone",
+            "email",
+            "ssn",
+            "mrn",
+            "medical_record_number",
         }
 
         anonymized = {}
@@ -395,10 +401,10 @@ class ConsentManager:
     """
 
     CONSENT_PURPOSES = [
-        "screening",          # Basic disease screening
-        "research",           # Use in anonymized research
-        "model_training",     # Use for AI model improvement
-        "data_sharing",       # Share with other healthcare providers
+        "screening",  # Basic disease screening
+        "research",  # Use in anonymized research
+        "model_training",  # Use for AI model improvement
+        "data_sharing",  # Share with other healthcare providers
     ]
 
     def __init__(self, storage_path: str = "data/consent"):
@@ -426,11 +432,13 @@ class ConsentManager:
             consents = {"consents": [], "created": datetime.utcnow().isoformat()}
 
         # Add new consent record
-        consents["consents"].append({
-            "purpose": purpose,
-            "granted": granted,
-            "timestamp": (timestamp or datetime.utcnow()).isoformat(),
-        })
+        consents["consents"].append(
+            {
+                "purpose": purpose,
+                "granted": granted,
+                "timestamp": (timestamp or datetime.utcnow()).isoformat(),
+            }
+        )
 
         with open(consent_file, "w") as f:
             json.dump(consents, f, indent=2)
