@@ -42,7 +42,7 @@ jobs:
           test "${py_count}" -ge 20
 
       - name: Ruff
-        run: python -m ruff check src tests
+        run: python -m ruff check src tests --output-format=github
 
       - name: Black
         run: python -m black --check src tests
