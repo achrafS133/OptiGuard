@@ -337,7 +337,9 @@ class ExplainabilityEngine:
 
         # Add confidence note
         if confidence < 0.7:
-            notes += f"\n\n⚠️ Note: Model confidence is {confidence:.1%}. Manual review recommended."
+            notes += (
+                f"\n\n⚠️ Note: Model confidence is {confidence:.1%}. Manual review recommended."
+            )
         elif confidence > 0.95:
             notes += f"\n\nConfidence: {confidence:.1%} (High)"
         else:
