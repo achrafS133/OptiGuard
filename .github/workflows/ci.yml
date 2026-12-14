@@ -45,7 +45,8 @@ jobs:
         uses: astral-sh/ruff-action@v2
         with:
           version: "0.7.2"
-          args: check src tests
+          args: check
+          src: src tests
 
       - name: Black
         run: python -m black --check src tests
