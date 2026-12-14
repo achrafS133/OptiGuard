@@ -6,46 +6,45 @@ PyTorch Lightning training loop with W&B integration,
 mixed precision, and comprehensive logging.
 """
 
-import os
-import yaml
 import argparse
+import os
 from pathlib import Path
-from typing import Dict, Optional, Any
+from typing import Any, Dict
 
-import torch
 import pytorch_lightning as pl
+import torch
+import yaml
 from pytorch_lightning.callbacks import (
-    ModelCheckpoint,
     EarlyStopping,
     LearningRateMonitor,
+    ModelCheckpoint,
     RichProgressBar,
 )
 from pytorch_lightning.loggers import WandbLogger
-import wandb
-
-from src.models.architecture import OphthalmoGuardModel
-from src.models.losses import MultiTaskLoss, FocalLoss
-from src.data.dataset import create_dataloaders, FundusDataset
-from src.data.augmentation import get_train_transforms, get_val_transforms
-from src.data.task_labels import resolve_active_tasks, normalize_task_weights
-from src.utils.paths import resolve_from_root
 
 # Metrics
-from torchmetrics import AUROC, Accuracy, F1Score, Recall, Precision
+from torchmetrics import AUROC, Accuracy, Recall
 from torchmetrics.classification import MulticlassAUROC
+
+import wandb
+from src.data.dataset import create_dataloaders
+from src.data.task_labels import normalize_task_weights, resolve_active_tasks
+from src.models.architecture import OphthalmoGuardModel
+from src.models.losses import MultiTaskLoss
+from src.utils.paths import resolve_from_root
 
 
 class OphthalmoGuardLightning(pl.LightningModule):
     """
     PyTorch Lightning module for OphthalmoGuard AI.
-    
+
     Handles training, validation, and optimization with
     multi-task learning and comprehensive metrics logging.
     """
-    
+
     def __init__(self, config: Dict[str, Any]):
         super().__init__()
-        
+
         self.save_hyperparameters(config)
         self.config = config
         data_config = config.get("data", {})
@@ -60,15 +59,18 @@ class OphthalmoGuardLightning(pl.LightningModule):
         self.model = OphthalmoGuardModel(
             backbone_name=model_config.get("backbone", "efficientnet_b4"),
             pretrained=model_config.get("pretrained", True),
-            num_classes=model_config.get("num_classes", {
-                "dr": 5,
-                "glaucoma": 2,
-                "cataract": 4,
-            }),
+            num_classes=model_config.get(
+                "num_classes",
+                {
+                    "dr": 5,
+                    "glaucoma": 2,
+                    "cataract": 4,
+                },
+            ),
             dropout=model_config.get("dropout", 0.3),
             use_attention_pooling=model_config.get("use_attention_pooling", True),
         )
-        
+
         # Loss
         loss_config = config.get("loss", {})
         raw_weights = {
@@ -87,13 +89,13 @@ class OphthalmoGuardLightning(pl.LightningModule):
             focal_gamma=loss_config.get("dr", {}).get("gamma", 2.0),
             active_tasks=self.active_tasks,
         )
-        
+
         # Metrics for each task
         self._setup_metrics()
-        
+
         # Track best validation scores
         self.best_val_auc = 0.0
-    
+
     def _setup_metrics(self):
         """Initialize metrics for active tasks."""
         num_classes = self.config.get("model", {}).get("num_classes", {})
@@ -120,48 +122,48 @@ class OphthalmoGuardLightning(pl.LightningModule):
         if "cataract" in self.active_tasks:
             self.train_auc_cataract = MulticlassAUROC(num_classes=num_classes.get("cataract", 4))
             self.val_auc_cataract = MulticlassAUROC(num_classes=num_classes.get("cataract", 4))
-    
+
     def forward(self, x):
         return self.model(x)
-    
+
     def training_step(self, batch, batch_idx):
         images, labels = batch
-        
+
         # Forward pass
         outputs = self.model(images)
-        
+
         # Compute loss
         loss, task_losses = self.criterion(outputs, labels)
-        
+
         # Log losses
         self.log("train/loss", loss, prog_bar=True, sync_dist=True)
         for task, task_loss in task_losses.items():
             self.log(f"train/loss_{task}", task_loss, sync_dist=True)
-        
+
         # Update metrics
         self._update_train_metrics(outputs, labels)
-        
+
         return loss
-    
+
     def validation_step(self, batch, batch_idx):
         images, labels = batch
-        
+
         # Forward pass
         outputs = self.model(images)
-        
+
         # Compute loss
         loss, task_losses = self.criterion(outputs, labels)
-        
+
         # Log losses
         self.log("val/loss", loss, prog_bar=True, sync_dist=True)
         for task, task_loss in task_losses.items():
             self.log(f"val/loss_{task}", task_loss, sync_dist=True)
-        
+
         # Update metrics
         self._update_val_metrics(outputs, labels)
-        
+
         return loss
-    
+
     def _update_train_metrics(self, outputs, labels):
         """Update training metrics."""
         if "dr" in labels and self.train_auc_dr is not None:
@@ -179,7 +181,7 @@ class OphthalmoGuardLightning(pl.LightningModule):
         if "cataract" in labels and self.train_auc_cataract is not None:
             probs = torch.softmax(outputs["cataract"], dim=-1)
             self.train_auc_cataract.update(probs, labels["cataract"])
-    
+
     def _update_val_metrics(self, outputs, labels):
         """Update validation metrics."""
         if "dr" in labels and self.val_auc_dr is not None:
@@ -200,7 +202,7 @@ class OphthalmoGuardLightning(pl.LightningModule):
         if "cataract" in labels and self.val_auc_cataract is not None:
             probs = torch.softmax(outputs["cataract"], dim=-1)
             self.val_auc_cataract.update(probs, labels["cataract"])
-    
+
     def on_train_epoch_end(self):
         """Log training metrics at epoch end."""
         if self.train_auc_dr is not None:
@@ -212,7 +214,7 @@ class OphthalmoGuardLightning(pl.LightningModule):
         if self.train_auc_cataract is not None:
             self.log("train/auc_cataract", self.train_auc_cataract.compute(), sync_dist=True)
             self.train_auc_cataract.reset()
-    
+
     def on_validation_epoch_end(self):
         """Log validation metrics at epoch end."""
         if self.val_auc_dr is not None:
@@ -238,21 +240,21 @@ class OphthalmoGuardLightning(pl.LightningModule):
         if self.val_auc_cataract is not None:
             self.log("val/auc_cataract", self.val_auc_cataract.compute(), sync_dist=True)
             self.val_auc_cataract.reset()
-    
+
     def configure_optimizers(self):
         """Configure optimizer and learning rate scheduler."""
         training_config = self.config.get("training", {})
-        
+
         # Optimizer
         optimizer = torch.optim.AdamW(
             self.parameters(),
             lr=training_config.get("learning_rate", 1e-4),
             weight_decay=training_config.get("weight_decay", 1e-5),
         )
-        
+
         # Scheduler
         scheduler_type = training_config.get("scheduler", "cosine")
-        
+
         if scheduler_type == "cosine":
             scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
                 optimizer,
@@ -275,12 +277,12 @@ class OphthalmoGuardLightning(pl.LightningModule):
             }
         else:
             return optimizer
-        
+
         # Add warmup
         warmup_epochs = training_config.get("warmup_epochs", 5)
         if warmup_epochs > 0:
             from torch.optim.lr_scheduler import LinearLR, SequentialLR
-            
+
             warmup = LinearLR(
                 optimizer,
                 start_factor=0.1,
@@ -291,7 +293,7 @@ class OphthalmoGuardLightning(pl.LightningModule):
                 schedulers=[warmup, scheduler],
                 milestones=[warmup_epochs],
             )
-        
+
         return {
             "optimizer": optimizer,
             "lr_scheduler": {
@@ -415,7 +417,7 @@ def main():
     args = parser.parse_args()
 
     warn_if_cpu_only_pytorch()
-    
+
     # Load configuration
     config = load_config(args.config)
     data_config = config.get("data", {})
@@ -435,10 +437,10 @@ def main():
             name=f"train_{Path(args.config).stem}",
             config=config,
         )
-    
+
     # Create model
     model = OphthalmoGuardLightning(config)
-    
+
     # Create dataloaders
     data_config = config.get("data", {})
     training_config = config.get("training", {})
@@ -499,7 +501,7 @@ def main():
         deterministic=True,
         enable_progress_bar=not args.debug,
     )
-    
+
     # Train
     trainer.fit(
         model,
@@ -507,10 +509,10 @@ def main():
         val_dataloaders=val_loader,
         ckpt_path=args.resume,
     )
-    
+
     # Log best results
     print(f"\nBest Validation AUC (DR): {model.best_val_auc:.4f}")
-    
+
     if use_wandb:
         wandb.finish()
 
