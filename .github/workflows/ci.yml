@@ -37,19 +37,10 @@ jobs:
           ! grep -q '^import pytest$' tests/test_dataset.py
 
       - name: Ruff
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t pyfiles < <(git ls-files 'src' 'tests' | grep -E '\\.py$')
-          echo "Linting ${#pyfiles[@]} Python files under src/ and tests/"
-          python -m ruff check "${pyfiles[@]}"
+        run: python -m ruff check src tests
 
       - name: Black
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t pyfiles < <(git ls-files 'src' 'tests' | grep -E '\\.py$')
-          python -m black --check "${pyfiles[@]}"
+        run: python -m black --check src tests
 
       - name: Install dependencies
         run: pip install -e ".[dev]"
