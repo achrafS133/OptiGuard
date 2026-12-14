@@ -5,10 +5,11 @@ Pydantic Schemas for OphthalmoGuard API
 Request and response models for the prediction API.
 """
 
-from pydantic import BaseModel, ConfigDict, Field
-from typing import Dict, List, Optional
-from enum import Enum
 from datetime import datetime
+from enum import Enum
+from typing import Dict, List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TaskEnum(str, Enum):
@@ -128,13 +129,13 @@ class PredictionResponse(BaseModel):
 
     request_id: str = Field(..., description="Unique request identifier")
     timestamp: datetime = Field(default_factory=datetime.utcnow)
-    
+
     # Image info
     image_quality_score: float = Field(..., ge=0, le=1, description="Image quality assessment")
-    
+
     # Predictions
     predictions: Dict[str, TaskPrediction] = Field(..., description="Predictions by task")
-    
+
     # Explainability
     attention_regions: Optional[List[AttentionRegion]] = Field(
         default=None,
@@ -148,7 +149,7 @@ class PredictionResponse(BaseModel):
         default=None,
         description="URL to Grad-CAM visualization"
     )
-    
+
     # Safety
     safety_flags: List[SafetyFlag] = Field(
         default_factory=list,

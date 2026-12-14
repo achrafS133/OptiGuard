@@ -18,14 +18,13 @@ from typing import List, Optional
 
 import numpy as np
 import torch
-from PIL import Image
-
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 
-from src import __version__ as APP_VERSION
+from src import __version__ as APP_VERSION  # noqa: N812
 from src.api.schemas import (
     AttentionRegion,
     HealthCheckResponse,
